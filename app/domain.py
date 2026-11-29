@@ -52,6 +52,7 @@ def card(state, key):
 def view(state):
     return {
         "person": state["person"], "scenario": state["scenario"], "gap": state["gap"],
+        "insurance_shared": state["insurance_shared"], "insurance_rechecked": state.get("insurance_rechecked", False),
         "accounts": [{"id": key, "name": item["name"], "ending": ending(item["number"])}
                      for key, item in ACCOUNTS.items()
                      if state["person"] == "mother" or accessible_note(state, key)],
@@ -75,7 +76,35 @@ def result(code, title, lines, hi, language, **details):
     }
 
 def is_hindi(text):
-    return bool(re.search(r"[\u0900-\u097f]|\b(?:purane|puraane|purana|puraana|naya|naye|bijli|bhara|gaya|maa|wala|waala|kya|kaunsa)\b", text.lower()))
+    return bool(re.search(r"[\u0900-\u097f]|\b(?:purane|puraane|purana|puraana|naya|naye|bijli|bhara|gaya|maa|wala|waala|kya|kauns[ai]|kaun|kahaan|kahan|kaha|mujhe)\b", text.lower()))
+
+
+def insurance_answer(state, language):
+    steps = [
+        {"label": "Find cards available to this profile", "state": "done"},
+        {"label": "Check the card’s expiry date", "state": "done"},
+    ]
+    current = card(state, "current")
+    if current and not current["expired"]:
+        if state["person"] == "son":
+            state["insurance_rechecked"] = True
+        steps.append({"label": "Show the current card", "state": "done"})
+        return result("card", "Current family card available", [
+            "Take the current Aangan Health family card from this file for the sample hospital visit.",
+        ], "अस्पताल जाते समय फ़ाइल में दिख रहा आँगन हेल्थ का मौजूदा परिवार बीमा कार्ड ले जाएँ।",
+            language, cards=[current], steps=steps)
+
+    previous = card(state, "expired")
+    steps.append({"label": "Find a valid replacement", "state": "blocked"})
+    if current:
+        return result("expired", "The family card has expired", [
+            "There is no in-date card in this file. Confirm the replacement with the family or insurer.",
+        ], "परिवार बीमा कार्ड की अवधि खत्म हो गई है। नए कार्ड के लिए परिवार या बीमा कंपनी से पूछें।",
+            language, cards=[current], steps=steps)
+    return result("expired", "The shared card has expired", [
+        "The former employer card has expired. Ask Meera to share the current family card.",
+    ], "पुरानी कंपनी के कार्ड की अवधि खत्म हो गई है। मीरा से मौजूदा परिवार बीमा कार्ड साझा करने को कहें।",
+        language, cards=[previous], steps=steps)
 
 def ask(state, transcript, followup=False):
     query = transcript.casefold()
@@ -83,16 +112,7 @@ def ask(state, transcript, followup=False):
     old = bool(re.search(r"पुरान|पुराण|\b(?:old|previous|pur+a+n\w*)\b", query))
     new = bool(re.search(r"न[यए]|\b(?:new|current flat|nay[ae])\b", query))
     if re.search(r"insurance|hospital|इंश्योर|इन्श्योर|बीमा|अस्पताल|हॉस्पिटल|\bcard\b|कार्ड", query):
-        current = card(state, "current")
-        if current and not current["expired"]:
-            return result("card", "Current card available", [
-                "The current family card is shared and available in this file."],
-                "परिवार का मौजूदा बीमा कार्ड इस फ़ाइल में उपलब्ध है।", language, cards=[current])
-        previous = card(state, "expired")
-        return result("expired", "The shared card has expired", [
-            "The former employer card has expired. Ask Meera to share a current card."],
-            "पुरानी कंपनी के कार्ड की अवधि खत्म हो गई है। मीरा से मौजूदा कार्ड साझा करने को कहें।",
-            language, cards=[previous])
+        return insurance_answer(state, language)
     bill = re.search(r"electric|bill|बिजली|बिल|बील|bijli|रसीद|receipt|paid|भर|payment|भुगतान", query)
     if bill or (followup and (old or new)):
         if old == new:

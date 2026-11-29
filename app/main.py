@@ -1,5 +1,6 @@
 """HTTP application and keyless speech endpoints."""
 from array import array
+from copy import deepcopy
 import io
 import mimetypes
 import os
@@ -16,7 +17,7 @@ from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
-from . import domain
+from . import domain, electricity, memories, speech
 from .storage import create_store
 
 app = FastAPI(title="Ghar Ki File")
@@ -33,6 +34,32 @@ class Instruction(BaseModel):
     text: str = Field(min_length=1, max_length=600)
     account: Literal["old", "new"]
     shared: bool
+
+
+class DraftCheck(BaseModel):
+    text: str = Field(min_length=1, max_length=600)
+
+    def clean_text(self):
+        text = self.text.strip()
+        if not text:
+            raise HTTPException(422, "Enter a question or instruction first.")
+        return text
+
+
+class DraftSave(Instruction):
+    draft_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+
+
+class MemoryInput(BaseModel):
+    title: str = Field(min_length=1, max_length=90)
+    body: str = Field(min_length=1, max_length=2000)
+    category: Literal["Bills", "Documents", "Health & insurance", "Home care", "Routines", "Contacts"]
+    shared: bool
+
+
+class Preferences(BaseModel):
+    language: Literal["auto", "hi", "en"]
+    auto_play: bool
 
 
 class Speech(BaseModel):
@@ -74,6 +101,8 @@ def evidence(key: str, request: Request, response: Response):
 @app.post("/api/role/{role}")
 def role(role: Literal["mother", "son"], request: Request, response: Response):
     def change(state):
+        if state["person"] != role:
+            electricity.clear_context(state)
         state["person"] = role
         return domain.view(state)
     return transact(request, response, change)
@@ -92,6 +121,92 @@ def instruction(item: Instruction, request: Request, response: Response):
         domain.note(state, item.account, item.text, item.shared)
         return domain.view(state)
     return transact(request, response, change)
+
+
+@app.post("/api/electricity/check")
+def electricity_check(item: DraftCheck, request: Request, response: Response):
+    return transact(request, response, lambda state: electricity.check(state, item.clean_text()))
+
+
+@app.post("/api/household/check")
+def household_check(item: DraftCheck, request: Request, response: Response):
+    return transact(request, response, lambda state: memories.ask(state, item.clean_text()))
+
+
+@app.get("/api/memories")
+def list_memories(request: Request, response: Response):
+    return transact(request, response, memories.visible)
+
+
+@app.post("/api/memories")
+@app.post("/api/memories/{entry_id}")
+def save_memory(item: MemoryInput, request: Request, response: Response, entry_id: str | None = None):
+    title, body = item.title.strip(), item.body.strip()
+    if not title or not body:
+        raise HTTPException(422, "Add a title and some details before saving.")
+    try:
+        return transact(request, response, lambda state: memories.save(
+            state, entry_id, title, body, item.category, item.shared,
+        ))
+    except LookupError as error:
+        raise HTTPException(404, str(error)) from error
+
+
+@app.get("/api/preferences")
+def get_preferences(request: Request, response: Response):
+    return transact(request, response, memories.preferences)
+
+
+@app.post("/api/preferences")
+def set_preferences(item: Preferences, request: Request, response: Response):
+    return transact(request, response, lambda state: memories.save_preferences(state, item.model_dump()))
+
+
+@app.get("/api/workflows/preview/{scenario}")
+def preview_workflow(scenario: Literal["mismatch", "paid", "wrong_month", "outage"],
+                     request: Request, response: Response):
+    def simulate(state):
+        preview = deepcopy(state)
+        preview["scenario"] = scenario
+        answer = electricity.check(preview, "Was the old flat electricity bill paid?")
+        answer.pop("reply_id", None)
+        return answer
+    return transact(request, response, simulate)
+
+
+@app.post("/api/electricity/draft")
+def electricity_draft(item: DraftCheck, request: Request, response: Response):
+    return transact(request, response, lambda state: electricity.start_draft(state, item.clean_text()))
+
+
+@app.post("/api/electricity/save")
+def electricity_save(item: DraftSave, request: Request, response: Response):
+    text = item.text.strip()
+    if not text:
+        raise HTTPException(422, "Enter an instruction first.")
+    try:
+        return transact(request, response, lambda state: electricity.save_draft(
+            state, item.draft_id, item.account, text, item.shared,
+        ))
+    except ValueError as error:
+        raise HTTPException(409, str(error)) from error
+
+
+@app.get("/api/electricity/replies/{reply_id}")
+def electricity_reply(reply_id: str, request: Request, response: Response, local: bool = False):
+    item = transact(request, response, lambda state: electricity.get_reply(state, reply_id))
+    if item is None:
+        raise HTTPException(404, "This reply expired. Ask the file again.")
+    if not local and (audio := speech.hosted_audio(item["text"], item["language"])):
+        return Response(audio, media_type="audio/mpeg",
+                        headers={"Cache-Control": "no-store", "X-Voice-Provider": "google"})
+    return Response(speech.local_audio(item["text"], item["language"]), media_type="audio/wav",
+                    headers={"Cache-Control": "no-store", "X-Voice-Provider": "local"})
+
+
+@app.get("/api/voice")
+def voice_mode():
+    return {"hosted": speech.hosted_enabled(), "cloud_transcription": speech.cloud_recognition_enabled()}
 
 
 @app.post("/api/gap")
@@ -133,7 +248,7 @@ def reset(request: Request, response: Response):
     return transact(request, response, change)
 
 
-def transcribe_audio(payload):
+def transcribe_audio(payload, language="auto"):
     try:
         with wave.open(io.BytesIO(payload), "rb") as audio:
             if (audio.getnchannels(), audio.getsampwidth(), audio.getframerate()) != (1, 2, 16000):
@@ -148,6 +263,9 @@ def transcribe_audio(payload):
     except (ValueError, EOFError, wave.Error) as error:
         raise HTTPException(422, "The recording could not be read.") from error
 
+    if transcript := speech.recognize_cloud(payload, language):
+        return {"text": transcript[:600], "engine": "google"}
+
     with tempfile.TemporaryDirectory() as temp:
         path = Path(temp) / "utterance.wav"
         path.write_bytes(payload)
@@ -155,7 +273,7 @@ def transcribe_audio(payload):
         try:
             subprocess.run(
                 [os.getenv("WHISPER_BIN", "whisper-cli"), "-m", os.getenv("WHISPER_MODEL", "/models/model.bin"),
-                 "-f", str(path), "-l", "auto", "-t", "4", "-nt", "-otxt", "-of", str(output)],
+                 "-f", str(path), "-l", language, "-t", "4", "-nt", "-otxt", "-of", str(output)],
                 check=True, timeout=45, capture_output=True,
             )
             transcript = output.with_suffix(".txt").read_text().strip()
@@ -164,7 +282,7 @@ def transcribe_audio(payload):
         cleaned = re.sub(r"^\s*[\[(][^\])]+[\])]\s*$", "", transcript)
         if not cleaned or not any(character.isalpha() for character in cleaned):
             raise HTTPException(422, "No words detected. Try speaking again.")
-        return {"text": cleaned[:600]}
+        return {"text": cleaned[:600], "engine": "local"}
 
 
 @app.post("/api/transcribe")
@@ -176,22 +294,19 @@ async def transcribe(request: Request):
         chunks.extend(chunk)
         if len(chunks) > 650000:
             raise HTTPException(413, "Recording exceeds 20 seconds.")
-    return await run_in_threadpool(transcribe_audio, bytes(chunks))
+    session = request.cookies.get(COOKIE, "")
+    language = "auto"
+    if re.fullmatch("[0-9a-f]{32}", session):
+        def language_for(state):
+            preference = memories.preferences(state)["language"]
+            return electricity.recognition_language(state) if preference == "auto" else preference
+        language = await run_in_threadpool(store.apply, session, language_for)
+    return await run_in_threadpool(transcribe_audio, bytes(chunks), language)
 
 
 @app.post("/api/speak")
 def speak(item: Speech):
-    with tempfile.TemporaryDirectory() as temp:
-        output = Path(temp) / "reply.wav"
-        try:
-            subprocess.run(
-                [os.getenv("ESPEAK_BIN", "espeak-ng"), "-v", item.language, "-s", "148",
-                 "-w", str(output), "--stdin"],
-                input=item.text.encode(), capture_output=True, timeout=8, check=True,
-            )
-            audio = output.read_bytes()
-        except (OSError, subprocess.SubprocessError) as error:
-            raise HTTPException(503, "Speech playback is unavailable.") from error
+    audio = speech.local_audio(item.text, item.language)
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 

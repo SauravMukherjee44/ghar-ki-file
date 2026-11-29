@@ -1,140 +1,251 @@
 import {useEffect, useRef, useState} from "react";
 import {createRoot} from "react-dom/client";
 import {
-  ArrowDown, AudioLines, BadgeCheck, ChevronDown, CircleHelp, ClipboardCheck,
-  FileText, FolderOpen, House, Mic, Play, Plus, RotateCcw, Settings2, ShieldCheck,
-  Square, Volume2, Zap,
+  ArrowRight, AudioLines, BookMarked, Check, ChevronRight, FileText, LockKeyhole,
+  Mic, Plus, ReceiptIndianRupee, ReceiptText, RotateCcw, Sprout, Square, Volume2,
 } from "lucide-react";
 import "@fontsource-variable/dm-sans";
 import "@fontsource/dm-serif-text";
 import "@fontsource-variable/noto-sans-devanagari";
 import {record} from "./voice";
+import {api, archiveHref, INSURANCE_QUESTION, type Memory, type Preferences} from "./client";
+import {InsuranceEvidence, InsuranceHandover, type InsuranceCard} from "./insurance";
+import {Masthead} from "./masthead";
+import {Accounts, Home, Memories, PageHeading, pages, type Page, Progress, Settings, Workflows} from "./workspace";
 import "./style.css";
 
 type Role = "mother" | "son";
 type Account = {id: string; name: string; ending: string};
-type Card = {id: string; name: string; issuer: string; holder: string; member: string; expires: string; expired: boolean};
 type Bill = {kind: string; property: string; account: string; period: string; amount: number; source: string; status: string};
 type Household = {
-  person: Role; scenario: string; gap: boolean; accounts: Account[];
-  notes: Record<string, {text: string; shared: boolean}>; cards: Card[];
+  person: Role; scenario: string; accounts: Account[]; notes: Record<string, {text: string; shared: boolean}>;
+  cards: InsuranceCard[]; gap: boolean; insurance_shared: boolean; insurance_rechecked: boolean;
 };
+type Draft = {id: string; text: string; account: string | null};
 type Answer = {
   title: string; lines: string[]; speech: string; language: "hi" | "en"; code: string;
-  checked_at?: string; instruction?: string; records?: Bill[]; cards?: Card[];
+  reply_id: string; checked_at?: string; instruction?: string; records?: Bill[]; cards?: InsuranceCard[];
+  next_action?: string; memories?: Memory[]; steps?: {label: string; state: string}[]; choices?: string[]; draft?: Draft;
 };
-type Phase = "idle" | "opening" | "recording" | "transcribing" | "checking" | "speaking";
-
-const BILL_EXAMPLE = "पुराने फ्लैट का बिजली बिल भर गया है क्या?";
-const CARD_EXAMPLE = "अस्पताल के लिए कौन सा बीमा कार्ड ले जाऊँ?";
-const NOTE_EXAMPLE = "पुराने फ्लैट की रसीद में खाते के आख़िरी चार अंक और बिल का महीना मिला लेना।";
-const BARS = [4, 8, 19, 12, 24, 35, 17, 45, 27, 52, 34, 62, 40, 30, 54, 34, 43, 23, 29, 17, 21, 12, 15, 7, 4];
+type Phase = "ready" | "opening" | "recording" | "transcribing" | "checking";
+const QUESTION = "Where are the household documents?";
+const INSTRUCTION = "पुराने फ्लैट की रसीद में खाते के आख़िरी चार अंक और बिल का महीना मिला लेना।";
+const BARS = [6, 14, 9, 27, 19, 36, 17, 44, 25, 51, 28, 63, 36, 50, 26, 39, 23, 31, 15, 23, 12, 16, 6];
 const money = new Intl.NumberFormat("en-IN", {style: "currency", currency: "INR", maximumFractionDigits: 0});
+const shortcuts = [
+  {id: "documents", href: archiveHref("Documents"), label: "Documents", title: "Documents", detail: "Lease, registry & ID", icon: FileText},
+  {id: "bills", href: archiveHref("Bills"), label: "Bills and utilities", title: "Bills & Utilities", detail: "Receipts & records", icon: ReceiptIndianRupee},
+  {id: "accounts", href: "#accounts", label: "Bahi Khata", title: "Bahi Khata", detail: "(Accounts)", icon: BookMarked},
+] as const;
 
-async function api<T>(path: string, data?: unknown): Promise<T> {
-  const response = await fetch("/api/" + path, data === undefined ? undefined : {
-    method: "POST",
-    headers: {"Content-Type": data instanceof Blob ? "audio/wav" : "application/json"},
-    body: data instanceof Blob ? data : JSON.stringify(data),
-  });
-  if (!response.ok) {
-    const error = await response.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : "This request failed. Please try again.");
-  }
-  return (response.headers.get("Content-Type")?.includes("audio/") ? await response.blob() : await response.json()) as T;
+function locationPage() {
+  const [name, folder, record] = window.location.hash.slice(1).split("/");
+  const page = name === "accounts" ? name : pages.find(item => item.id === name)?.id ?? "home";
+  let category = "";
+  let recordId = "";
+  try {
+    category = decodeURIComponent(folder ?? "");
+    recordId = decodeURIComponent(record ?? "");
+  } catch { /* Ignore an invalid route fragment. */ }
+  return {page, category, recordId, insurance: page === "workflows" && category === "insurance"};
 }
 
-function InsuranceCard({card}: {card: Card}) {
-  return <article className="record">
-    <div className="record-top"><ShieldCheck size={20}/><span className={card.expired ? "tag warn" : "tag good"}>{card.expired ? "Expired" : "Current"}</span></div>
-    <h4>{card.name}</h4>
-    <dl><dt>Member</dt><dd>{card.holder} · {card.member}</dd><dt>Valid through</dt>
-      <dd>{card.expires}</dd></dl>
-    <small>{card.issuer}</small>
-  </article>;
+function offlineVoice(language: string) {
+  return window.speechSynthesis?.getVoices().find(voice =>
+    voice.localService && voice.lang.toLowerCase().startsWith(language));
 }
 
-function BillCard({bill, mismatch}: {bill: Bill; mismatch: boolean}) {
-  return <article className="record">
-    <div className="record-top"><FileText size={18}/><span className={bill.status === "Due" ? "tag warn" : "tag"}>{bill.status}</span></div>
-    <h4>{bill.kind} · {bill.property}</h4>
-    <dl><dt>Account</dt><dd className={mismatch ? "mismatch" : ""}>{bill.account}</dd>
-      <dt>Billing month</dt><dd>{bill.period}</dd><dt>Amount</dt><dd>{money.format(bill.amount)}</dd></dl>
+function ReceiptCard({bill, differs}: {bill: Bill; differs: boolean}) {
+  return <article className="receipt">
+    <div className="receipt-label"><ReceiptText size={18}/> {bill.kind} <span className="receipt-status">{bill.status}</span></div>
+    <h4>{bill.property}</h4>
+    <dl>
+      <dt>Account ending</dt><dd className={differs ? "emphasis" : ""}>{bill.account.slice(-4)}</dd>
+      <dt>Billing month</dt><dd>{new Date(bill.period + "-01T12:00:00").toLocaleDateString("en-IN", {month: "long", year: "numeric"})}</dd>
+      <dt>Amount</dt><dd>{money.format(bill.amount)}</dd>
+    </dl>
     <small>{bill.source}</small>
   </article>;
 }
 
 function App() {
+  const [route, setRoute] = useState(locationPage);
   const [home, setHome] = useState<Household>();
-  const [phase, setPhase] = useState<Phase>("idle");
+  const [memories, setMemories] = useState<Memory[]>([]);
+  const [preferences, setPreferences] = useState<Preferences>();
+  const [voiceTiming, setVoiceTiming] = useState<{seconds: number; engine: string}>();
+  const [cloudTranscription, setCloudTranscription] = useState(false);
+  const [hosted, setHosted] = useState(false);
+  const [mode, setMode] = useState<"check" | "setup">("check");
+  const [phase, setPhase] = useState<Phase>("ready");
   const [volume, setVolume] = useState(0);
-  const [mode, setMode] = useState<"ask" | "note">("ask");
   const [transcript, setTranscript] = useState("");
   const [answer, setAnswer] = useState<Answer>();
-  const [message, setMessage] = useState("");
-  const [error, setError] = useState("");
-  const [account, setAccount] = useState("old");
-  const [shared, setShared] = useState(true);
-  const [submitting, setSubmitting] = useState(false);
-  const [manualPlayback, setManualPlayback] = useState("");
-  const answerArea = useRef<HTMLElement>(null);
-  const latestPlayback = useRef(0);
+  const [draft, setDraft] = useState<Draft>();
+  const [account, setAccount] = useState("");
+  const [share, setShare] = useState(false);
+  const [audioSource, setAudioSource] = useState("");
+  const [speaking, setSpeaking] = useState(false);
+  const [notice, setNotice] = useState("");
+  const [failure, setFailure] = useState("");
   const stop = useRef<(() => Promise<Blob>) | undefined>(undefined);
   const cutoff = useRef<number | undefined>(undefined);
-  const speaker = useRef<HTMLAudioElement | undefined>(undefined);
-  const openDialog = useRef<HTMLDialogElement>(null);
-  const voiceArea = useRef<HTMLElement>(null);
+  const player = useRef<HTMLAudioElement>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const resultPanel = useRef<HTMLElement>(null);
 
   useEffect(() => {
-    api<Household>("household").then(setHome).catch(failure => setError(failure.message));
+    api<Household>("household").then(value => {
+      setHome(value);
+      return refreshProfile();
+    }).catch(error => setFailure(error.message));
+    api<{hosted: boolean; cloud_transcription: boolean}>("voice").then(value => {
+      setHosted(value.hosted);
+      setCloudTranscription(value.cloud_transcription);
+    }).catch(() => {});
+    window.speechSynthesis?.getVoices();
+    const updateRoute = () => {
+      const next = locationPage();
+      if (next.page !== "ask") {
+        window.speechSynthesis?.cancel();
+        player.current?.pause();
+        if (stop.current) {
+          const finish = stop.current;
+          stop.current = undefined;
+          window.clearTimeout(cutoff.current);
+          void finish();
+          setPhase("ready");
+        }
+      }
+      setRoute(next);
+      window.scrollTo({top: 0, behavior: "instant"});
+    };
+    window.addEventListener("hashchange", updateRoute);
+    return () => window.removeEventListener("hashchange", updateRoute);
   }, []);
 
-  useEffect(() => {
-    if (answer?.code && answer.code !== "retry") {
-      answerArea.current?.scrollIntoView({block: "nearest", behavior:
-        matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+  async function refreshProfile() {
+    const [nextMemories, nextPreferences] = await Promise.all([
+      api<Memory[]>("memories"), api<Preferences>("preferences"),
+    ]);
+    setMemories(nextMemories);
+    setPreferences(nextPreferences);
+  }
+
+  function navigate(page: Page, example?: string, setup = false) {
+    if (phase !== "ready") return;
+    if (page === "ask") {
+      resetVoice();
+      setMode(setup ? "setup" : "check");
+      if (example) setTranscript(example);
     }
-  }, [answer]);
+    window.location.hash = page;
+    window.scrollTo({top: 0});
+  }
 
-  useEffect(() => {
-    return () => { if (manualPlayback) URL.revokeObjectURL(manualPlayback); };
-  }, [manualPlayback]);
+  function stopSpeech() {
+    window.speechSynthesis?.cancel();
+    player.current?.pause();
+    setSpeaking(false);
+  }
 
-  const busy = phase === "opening" || phase === "recording" || phase === "transcribing" || phase === "checking" || submitting;
-
-  async function play(text: string, language: "en" | "hi") {
-    const playback = ++latestPlayback.current;
-    speaker.current?.pause();
-    setManualPlayback("");
-    setPhase("speaking");
-    try {
-      const blob = await api<Blob>("speak", {text, language});
-      if (playback !== latestPlayback.current) return;
-      const url = URL.createObjectURL(blob);
-      const audio = new Audio(url);
-      speaker.current = audio;
-      const clean = () => {
-        URL.revokeObjectURL(url);
-        if (speaker.current === audio) {
-          speaker.current = undefined;
-          setPhase(value => value === "speaking" ? "idle" : value);
+  function play(reply: Answer) {
+    stopSpeech();
+    const voice = hosted ? undefined : offlineVoice(reply.language);
+    if (voice) {
+      setAudioSource("");
+      const utterance = new SpeechSynthesisUtterance(reply.speech);
+      utterance.voice = voice;
+      utterance.lang = voice.lang;
+      utterance.rate = 0.92;
+      utterance.onstart = () => setSpeaking(true);
+      utterance.onend = () => setSpeaking(false);
+      utterance.onerror = event => {
+        setSpeaking(false);
+        if (event.error !== "interrupted" && event.error !== "canceled") {
+          useServerAudio(reply.reply_id);
         }
       };
-      audio.onended = audio.onerror = audio.onpause = clean;
-      try {
-        await audio.play();
-      } catch {
-        speaker.current = undefined;
-        setPhase("idle");
-        setManualPlayback(url);
-      }
-    } catch (failure) {
-      setError((failure as Error).message);
-      setPhase("idle");
+      window.speechSynthesis.speak(utterance);
+      return;
+    }
+    useServerAudio(reply.reply_id);
+  }
+
+  function useServerAudio(id: string, fallback = false) {
+    const url = "/api/electricity/replies/" + id + (fallback ? "?local=true" : "");
+    setAudioSource(url);
+    const audio = player.current;
+    if (audio) {
+      if (audio.getAttribute("src") === url) audio.currentTime = 0;
+      else audio.src = url;
+      audio.play().catch(() => {});
     }
   }
 
-  async function stopRecording() {
+  function resetVoice() {
+    stopSpeech();
+    setAudioSource("");
+    setAnswer(undefined);
+    setDraft(undefined);
+    setVoiceTiming(undefined);
+    setTranscript("");
+    setFailure("");
+    setNotice("");
+  }
+
+  async function updateHome(path: string, message = "", data: object = {}) {
+    if (phase !== "ready") return;
+    setPhase("checking");
+    resetVoice();
+    try {
+      setHome(await api<Household>(path, data));
+      await refreshProfile();
+      setNotice(message);
+      return true;
+    } catch (error) {
+      setFailure((error as Error).message);
+    } finally {
+      setPhase("ready");
+    }
+  }
+
+  async function process(text: string) {
+    if (!text.trim()) {
+      setFailure("Say or type something to continue.");
+      setPhase("ready");
+      return;
+    }
+    stopSpeech();
+    setAudioSource("");
+    setPhase("checking");
+    setFailure("");
+    setNotice("");
+    try {
+      const result = await api<Answer>(mode === "setup" ? "electricity/draft" : "household/check", {text});
+      setAnswer(result);
+      if (result.code === "card" && home?.person === "son") {
+        setHome({...home, insurance_rechecked: true});
+      }
+      if (result.draft) {
+        setDraft(result.draft);
+        setAccount(result.draft.account ?? "");
+        setShare(result.draft.account ? Boolean(home?.notes[result.draft.account]?.shared) : false);
+      }
+      if (preferences?.auto_play !== false) play(result);
+      if (matchMedia("(max-width: 790px)").matches) {
+        window.requestAnimationFrame(() => resultPanel.current?.scrollIntoView({
+          block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+        }));
+      }
+    } catch (error) {
+      setFailure((error as Error).message);
+    } finally {
+      setPhase("ready");
+    }
+  }
+
+  async function finishRecording() {
     const finish = stop.current;
     if (!finish) return;
     stop.current = undefined;
@@ -142,231 +253,273 @@ function App() {
     setPhase("transcribing");
     setVolume(0);
     try {
-      const recording = await finish();
-      const output = await api<{text: string}>("transcribe", recording);
-      setTranscript(output.text);
-      setMessage("Check your transcript, then continue.");
-    } catch (failure) {
-      setError((failure as Error).message);
-    } finally {
-      setPhase("idle");
+      const startedAt = performance.now();
+      const result = await api<{text: string; engine: string}>("transcribe", await finish());
+      setVoiceTiming({seconds: (performance.now() - startedAt) / 1000, engine: result.engine});
+      setTranscript(result.text);
+      await process(result.text);
+    } catch (error) {
+      setFailure((error as Error).message);
+      setPhase("ready");
     }
   }
 
   async function toggleMic() {
     if (phase === "recording") {
-      await stopRecording();
+      await finishRecording();
       return;
     }
-    if (busy) return;
-    latestPlayback.current++;
-    setManualPlayback("");
-    speaker.current?.pause();
+    if (phase !== "ready") return;
+    resetVoice();
     setPhase("opening");
-    setError("");
-    setMessage("");
     try {
-      stop.current = await record(setVolume);
-      setPhase("recording");
-      cutoff.current = window.setTimeout(stopRecording, 19800);
-    } catch {
-      setError("Microphone unavailable. Allow access in your browser or use the text field.");
-      setPhase("idle");
-    }
-  }
-
-  async function submit(text = transcript, followup = answer?.code === "clarify") {
-    if (!text.trim() || busy) return;
-    setError("");
-    setMessage("");
-    if (mode === "note") {
-      await change("instructions", {text, account, shared}, "Instruction saved.");
-      return;
-    }
-    setPhase("checking");
-    try {
-      const value = await api<Answer>("ask", {text, followup});
-      setAnswer(value);
-      void play(value.speech, value.language);
-    } catch (failure) {
-      setError((failure as Error).message);
-      setPhase("idle");
-    }
-  }
-
-  async function change(path: string, data: unknown = {}, success = "") {
-    if (busy) return;
-    latestPlayback.current++;
-    setManualPlayback("");
-    speaker.current?.pause();
-    setSubmitting(true);
-    setError("");
-    try {
-      setHome(await api<Household>(path, data));
-      setMessage(success);
-      setAnswer(undefined);
-      if (path.startsWith("role/") || path === "reset") {
-        setMode("ask");
-        setTranscript("");
+      const finish = await record(setVolume);
+      if (locationPage().page !== "ask") {
+        await finish();
+        setPhase("ready");
+        return;
       }
-    } catch (failure) {
-      setError((failure as Error).message);
-    } finally {
-      setSubmitting(false);
+      stop.current = finish;
+      setPhase("recording");
+      cutoff.current = window.setTimeout(finishRecording, 19800);
+    } catch {
+      setFailure("The mic is unavailable. Allow microphone access in your browser and try again, or type below.");
+      setPhase("ready");
     }
   }
 
-  function example(value: string) {
-    setMode("ask");
-    setAnswer(undefined);
-    setTranscript(value);
-    setError("");
-    void play(value, "hi");
-    voiceArea.current?.scrollIntoView({block: "nearest", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth"});
+  async function save() {
+    if (phase !== "ready" || !draft || !account || !transcript.trim()) return;
+    setPhase("checking");
+    setFailure("");
+    try {
+      setHome(await api<Household>("electricity/save", {
+        draft_id: draft.id, account, shared: share, text: transcript,
+      }));
+      resetVoice();
+      setNotice(share ? "Instruction saved and shared with Arjun." : "Instruction saved in Meera’s file.");
+    } catch (error) {
+      setFailure((error as Error).message);
+    } finally {
+      setPhase("ready");
+    }
   }
 
-  const mother = home?.person === "mother";
+  const meera = home?.person === "mother";
+  const selected = home?.accounts.find(item => item.id === account);
+  const visibleNotes = home?.accounts.filter(item => home.notes[item.id]) ?? [];
   const status = {
-    idle: mode === "ask" ? "Tap the mic to speak" : "Tap to record an instruction",
-    opening: "Opening microphone…", recording: "Listening · tap to stop",
-    transcribing: "Transcribing on this server…", checking: "Checking household records…", speaking: "Playing audio…",
+    ready: speaking ? "Speaking · replay anytime" : "Tap to speak",
+    opening: "Opening the microphone…",
+    recording: "Listening · tap to finish",
+    transcribing: "Turning your speech into text…",
+    checking: "Checking the household file…",
   }[phase];
+  const busy = phase !== "ready";
+  const activePage = route.page === "memories" && ["Bills", "Documents"].includes(route.category)
+    ? route.category.toLowerCase() : route.page;
+  const navLinks = [
+    ...pages.slice(0, 4).map(page => ({...page, href: "#" + page.id})),
+    ...shortcuts.map(link => ({...link, compact: ""})),
+    {...pages[4], href: "#settings"},
+  ];
+  const capturing = phase === "opening" || phase === "recording";
+  const worksheetSteps = [
+    {label: "Record", state: capturing ? "running" : (phase === "transcribing" || voiceTiming) ? "done" : "waiting"},
+    {label: "Transcribe", state: phase === "transcribing" ? "running" : voiceTiming ? "done" : "waiting"},
+    {label: mode === "setup" ? "Find account" : "Look up", state: phase === "checking" ? "running" : answer ? "done" : "waiting"},
+  ];
 
   return <>
-    <header className="header">
-      <div className="shell header-inner">
-        <div className="brand"><span className="brand-mark"><House size={23} strokeWidth={1.65}/></span>
-          <div><strong>Ghar Ki File</strong><span lang="hi">घर की फ़ाइल</span></div>
-        </div>
-        <div className="header-actions">
-          <button className="outline icon-button" aria-label="Demo controls" onClick={() => openDialog.current?.showModal()}>
-            <Settings2 size={18}/><span>Demo controls</span>
-          </button>
-          <label className="profile"><span className="avatar">{mother ? "M" : "A"}</span>
-            <select aria-label="Active demo family member" value={home?.person ?? "son"} disabled={busy || !home}
-              onChange={event => change("role/" + event.target.value)}>
-              <option value="son">Arjun · Son</option><option value="mother">Meera · माँ</option>
-            </select><ChevronDown size={14}/></label>
-        </div>
-      </div>
-    </header>
-    <main className="shell">
-      <section className="hero">
-        <div className="hero-content">
-          <div className="eyebrow"><span/>THE SHARMA FAMILY FILE</div>
-          <h1>How we run<br/>our home<span>.</span></h1>
-          <p>Leave the details in your own words. Help someone in the family pick up where you left off.</p>
-          <a href="#voice" className="hero-link">Try a handover <ArrowDown size={15}/></a>
-        </div>
-        <div className="hero-art"><img src="/household.webp" alt="A mother and her adult son look through a family folder at home"/></div>
-      </section>
+    <Masthead memories={memories} person={home?.person ?? "son"} disabled={busy || !home}
+      hasRequest={Boolean(home?.gap)} cardShared={Boolean(home?.insurance_shared)} handoverComplete={Boolean(home?.insurance_rechecked)}
+      onRole={role => {setMode("check"); void updateHome("role/" + role);}}
+      onDemo={() => dialog.current?.showModal()}/>
 
-      <div className="section-label"><h2>Family playbook</h2><span><FolderOpen size={16}/> Sample household</span></div>
+    <div className="shell layout">
+      <aside className="sidebar">
+        <div className="sidebar-label"><span>Household index <Sprout size={19} aria-hidden="true"/></span><strong>The Sharma<br/>Household</strong></div>
+        <nav aria-label="Household pages">{navLinks.map(({id, href, label, title, detail, compact, icon: Icon}) =>
+          <a key={id} href={href} aria-label={label} aria-current={activePage === id ? "page" : undefined}
+            className={compact ? undefined : "nav-desktop"}
+            data-section-current={id === "memories" && (activePage === "bills" || activePage === "documents") || undefined}
+            onClick={event => {
+              if (busy) {event.preventDefault(); return;}
+              stopSpeech();
+              if (id === "ask") {event.preventDefault(); navigate("ask");}
+              else if (location.hash === href) window.scrollTo({top: 0});
+            }}><Icon size={21} aria-hidden="true"/><span className="nav-full"><strong>{title}</strong><small>{detail}</small></span>
+            <span className="nav-compact">{compact}</span><ChevronRight className="nav-arrow" size={14} aria-hidden="true"/></a>)}</nav>
+        <div className="sidebar-note"><FileText size={20} aria-hidden="true"/> <span><strong>Sample household</strong><small>Delhi NCR</small></span></div>
+      </aside>
+
+      <main className="content" data-page={route.page}>
+        {route.page === "home" && <Home memories={memories} oldAccountEnding={home?.accounts.find(account => account.id === "old")?.ending} navigate={navigate}/>}
+        {route.page === "accounts" && home && <Accounts accounts={home.accounts} notes={home.notes} navigate={navigate}/>}
+        {route.page === "memories" && <Memories key={home?.person} items={memories} role={home?.person ?? "son"}
+          category={route.category} recordId={route.recordId} save={async memory => {
+            const {title, body, shared, category} = memory;
+            setMemories(await api<Memory[]>("memories" + (memory.id ? "/" + memory.id : ""), {title, body, shared, category}));
+          }}/>}
+        {route.page === "workflows" && (route.insurance ? <InsuranceHandover
+          cards={home?.cards ?? []} meera={meera} gap={Boolean(home?.gap)} shared={Boolean(home?.insurance_shared)}
+          rechecked={Boolean(home?.insurance_rechecked)} busy={busy || !home} notice={notice} error={failure}
+          ask={() => navigate("ask", INSURANCE_QUESTION)}
+          changeRole={() => { void updateHome(meera ? "role/son" : "role/mother"); }}
+          share={() => { void updateHome("share", "The current card was shared with Arjun."); }}
+        /> : <Workflows navigate={navigate}/>)}
+        {route.page === "settings" && preferences && <Settings key={home?.person} role={home?.person ?? "son"}
+          preferences={preferences} hosted={hosted} save={async values => setPreferences(await api<Preferences>("preferences", values))}/>}
+        {route.page === "ask" && <>
+          <PageHeading section="Household assistant" title="Ask the file" icon={AudioLines} detail="Ask about a bill, an insurance card, a document, or a household routine."/>
       <div className="workspace">
-        <section className="panel voice-panel" id="voice" ref={voiceArea}>
-          <div className="tabs" aria-label="Voice task">
-            <button className={mode === "ask" ? "selected" : ""} disabled={busy}
-              onClick={() => {setMode("ask"); setTranscript(""); setAnswer(undefined);}}><AudioLines size={17}/> Ask the file</button>
-            <button className={mode === "note" ? "selected" : ""} disabled={busy}
-              onClick={() => {setMode("note"); setTranscript(""); setAnswer(undefined);}}><Plus size={17}/> Leave an instruction</button>
+        <div className="request-activity">
+          <Progress steps={worksheetSteps} compact label="Live request activity"/>
+        </div>
+        <section className="panel newspaper-frame console">
+          <div className="tabs" aria-label="Assistant tasks">
+            <button disabled={busy} aria-pressed={mode === "check"} className={mode === "check" ? "selected" : ""}
+              onClick={() => {resetVoice(); setMode("check");}}><AudioLines size={17}/> Ask a question</button>
+            <button disabled={busy} aria-pressed={mode === "setup"} className={mode === "setup" ? "selected" : ""}
+              onClick={() => {resetVoice(); setMode("setup");}}><Plus size={17}/> Leave a bill instruction</button>
           </div>
-          {mode === "note" && !mother ? <div className="note-gate">
-            <h3>Leave an instruction as Meera</h3>
-            <p>Meera manages the household accounts and decides which instructions Arjun can see.</p>
-            <button className="solid" disabled={busy || !home} onClick={() => change("role/mother").then(() => setMode("note"))}>Switch to Meera</button>
+          {mode === "setup" && !meera ? <div className="handover-gate">
+            <FileText size={26}/><h2>Leave an instruction as Meera</h2>
+            <p>Meera can link an electricity account and choose whether to share her instructions with Arjun.</p>
+            <button className="primary" disabled={busy || !home}
+              onClick={() => updateHome("role/mother")}>Switch to Meera <ArrowRight size={17}/></button>
           </div> : <>
-            <div className="voice-stage">
-              <h3>{mode === "ask" ? "Ask in your own words" : "How do you do it?"}</h3>
-              <p>{mode === "ask" ? "Try Hindi, Hinglish, or English." : "Record a detail that someone else should know."}</p>
-              <div className={"wave " + (phase === "recording" ? "live" : "")} aria-hidden="true">
-                {BARS.map((bar, index) => <i key={index} style={{height: phase === "recording" ? Math.max(4, bar * (.10 + volume)) : bar * .55}}/>)}
+            <div className={"voice " + (phase === "recording" ? "listening" : "")}>
+              <h2>{mode === "setup" ? "How do you check this bill?" : "Ask in your own words"}</h2>
+              <p>{mode === "setup" ? "Say what you usually do. Include which flat it’s for." : "Speak in Hindi, Hinglish, or English."}</p>
+              <div className={"wave " + (speaking ? "speaking" : "")} aria-hidden="true">
+                {BARS.map((bar, index) => <i key={index} style={{
+                  height: phase === "recording" ? Math.max(4, bar * (.10 + volume)) : bar * .47,
+                  animationDelay: (index % 7) * -85 + "ms",
+                }}/>)}
               </div>
-              <button className={"mic " + (phase === "recording" ? "recording" : "")}
-                aria-label={phase === "recording" ? "Stop recording" : "Start microphone"}
-                disabled={busy && phase !== "recording"} onClick={toggleMic}>
-                {phase === "recording" ? <Square size={25} fill="currentColor"/> : <Mic size={28}/>}
+              <button className="mic" disabled={busy && phase !== "recording"} onClick={toggleMic}
+                aria-label={phase === "recording" ? "Stop recording" : "Start microphone"}>
+                {phase === "recording" ? <Square size={23} fill="currentColor"/> : <Mic size={27}/>}
               </button>
               <p className="status" role="status">{status}</p>
+              {cloudTranscription && <small className="voice-service">Hosted transcription uses Google Cloud.</small>}
             </div>
-            <form onSubmit={event => {event.preventDefault(); void submit();}} className="composer">
-              <label htmlFor="transcript">{mode === "ask" ? "Question or transcript" : "Instruction transcript"}</label>
-              <textarea id="transcript" value={transcript} onChange={event => setTranscript(event.target.value)}
-                placeholder="Speak or type here…" maxLength={600} rows={2} disabled={busy}/>
-              {mode === "note" && <div className="link-account">
-                <label htmlFor="linked-account">Link this electricity account</label>
-                <select id="linked-account" value={account} onChange={event => setAccount(event.target.value)}>
-                  {home?.accounts.map(item => <option value={item.id} key={item.id}>{item.name} · {item.ending}</option>)}
-                </select>
-                <label className="checkbox"><input type="checkbox" checked={shared} onChange={event => setShared(event.target.checked)}/> Share with Arjun</label>
-              </div>}
+
+            <form className="composer" onSubmit={event => {event.preventDefault(); void process(transcript);}}>
+              <label htmlFor="transcript">{mode === "setup" ? "Instruction transcript" : "Question or transcript"}</label>
+              <textarea id="transcript" value={transcript} rows={2} maxLength={600} placeholder="Speak or type here…" disabled={busy}
+                onChange={event => setTranscript(event.target.value)}/>
               <div className="composer-actions">
-                {mode === "note" ? <button type="button" className="plain" onClick={() => setTranscript(NOTE_EXAMPLE)} disabled={busy}>Use example</button>
-                  : <span className="hint">You can edit the transcript before sending.</span>}
-                <button className="solid" disabled={busy || !transcript.trim() || !home}>{mode === "ask" ? "Check the file" : "Save instruction"}</button>
+                <button type="button" className="quiet" disabled={busy} onClick={() => setTranscript(mode === "setup" ? INSTRUCTION : QUESTION)}>Show an example</button>
+                <button className={draft ? "quiet" : "primary"} disabled={busy || !home || !transcript.trim()}>
+                  {mode === "setup" ? (draft ? "Recheck account" : "Review instruction") : "Ask the file"} <ArrowRight size={16}/>
+                </button>
               </div>
             </form>
           </>}
-          {manualPlayback && <audio className="manual-audio" controls src={manualPlayback} aria-label="Play the spoken response"/>}
-          {message && <p className="message" role="status">{message}</p>}
-          {error && <p className="message error" role="alert">{error}</p>}
+          {notice && <p role="status" className="notice">{notice}</p>}
+          {failure && <p role="alert" className="notice error">{failure}</p>}
         </section>
 
-        <aside className="panel tasks">
-          <div className="tasks-heading"><h3>Practise a handover</h3><p>Hear an example, then ask it yourself.</p></div>
-          <button className="task" disabled={busy} onClick={() => example(BILL_EXAMPLE)}>
-            <span className="task-icon bill"><Zap size={23}/></span><span><strong>Electricity bill</strong><small>Check if the old flat’s bill was paid</small></span><Play size={17}/>
-          </button>
-          <button className="task" disabled={busy} onClick={() => example(CARD_EXAMPLE)}>
-            <span className="task-icon insurance"><ShieldCheck size={23}/></span><span><strong>Health insurance</strong><small>Find the card for a hospital visit</small></span><Play size={17}/>
-          </button>
-          <div className="task-divider"/>
-          <div className="saved-note">
-            <span className="eyebrow"><ClipboardCheck size={17}/> FROM THE FAMILY FILE</span>
-            {home?.notes.old ? <><blockquote>{home.notes.old.text}</blockquote><small>Meera · Old flat electricity</small></>
-              : <p>No old-flat instruction shared with this profile.</p>}
-            {mother && home?.gap && <p className="gap">Arjun requested a current insurance card.</p>}
-            {mother && home?.cards.some(card => card.id === "current") &&
-              <button className="outline share" onClick={() => change("share", {}, "Current card shared with Arjun.")} disabled={busy}><ShieldCheck size={16}/> Share current card with Arjun</button>}
+        <section ref={resultPanel} className="panel newspaper-frame right" aria-live="polite">
+          <div className="panel-heading">
+            <div className="section-kicker"><ReceiptText size={16}/> {mode === "setup" ? "Account and access" : answer?.cards ? "Insurance lookup" : "Household lookup"}</div>
+            {answer && <button aria-label="Replay spoken reply" className="quiet" disabled={busy}
+              onClick={() => play(answer)}><Volume2 size={19}/> Replay</button>}
           </div>
-        </aside>
+          {voiceTiming && <p className="voice-time">{voiceTiming.engine === "google" ? "Google Cloud" : "On-device server"} transcription · {voiceTiming.seconds.toFixed(1)} s</p>}
+          {draft ? <div className="draft">
+            <h2>Review before saving</h2>
+            <p>{answer?.lines[0]}</p>
+            <label htmlFor="account">Link a demo electricity account</label>
+            <select id="account" value={account} disabled={busy} onChange={event => setAccount(event.target.value)}>
+              <option value="">Choose a flat</option>
+              {home?.accounts.map(item => <option key={item.id} value={item.id}>{item.name} · {item.ending}</option>)}
+            </select>
+            {selected && <p className="account-detail">Sahyog Electricity · {selected.ending}</p>}
+            <label className="access"><input type="checkbox" checked={share} disabled={busy} onChange={event => setShare(event.target.checked)}/> Share this instruction with Arjun</label>
+            <button className="primary" disabled={busy || !selected || !transcript.trim()} onClick={save}><Check size={17}/> Save instruction</button>
+          </div> : <>
+            <h2>{answer?.title ?? "The evidence will appear here"}</h2>
+            {answer ? answer.lines.map(line => <p key={line}>{line}</p>) :
+              <p>{busy ? "Watch the current step while the file works on your request." : "Ask a question to see the result and where it came from."}</p>}
+            {!answer && !busy && <div className="lookup-mark" aria-hidden="true"><FileText size={40} strokeWidth={1.15}/></div>}
+            {answer?.cards && <>
+              {answer.cards.map(card => <InsuranceEvidence key={card.id} card={card}/>)}
+              <div className="insurance-actions">
+                {answer.code === "expired" && !meera && !home?.gap && !home?.insurance_shared
+                  ? <button className="primary" disabled={busy} onClick={async () => {
+                    if (await updateHome("gap")) window.location.hash = "workflows/insurance";
+                  }}>Request current card <ArrowRight size={16}/></button>
+                  : <a className="secondary" href="#workflows/insurance">Open insurance handover <ArrowRight size={16}/></a>}
+              </div>
+            </>}
+            {answer?.choices && <div className="choices">{answer.choices.map(choice =>
+              <button key={choice} className="secondary" disabled={busy} onClick={() => {
+                const reply = choice === "old" ? "Old flat" : "New flat";
+                setTranscript(reply);
+                void process(reply);
+              }}>{choice === "old" ? "Old flat" : "New flat"}</button>)}</div>}
+            {answer?.steps && <Progress steps={answer.steps} animate label="Completed household checks"/>}
+            {answer?.memories && <div className="memory-links">{answer.memories.map(memory => <a href={archiveHref(memory.category, memory.id)} key={memory.id}>
+              <FileText size={15}/> {memory.title} <small>{memory.author_name}</small>
+            </a>)}</div>}
+            {answer?.checked_at && <small>Last checked {new Date(answer.checked_at).toLocaleString("en-IN", {dateStyle: "medium", timeStyle: "short"})}</small>}
+          </>}
+          <audio ref={player} controls className={audioSource ? "player" : "hidden"}
+            onPlay={() => setSpeaking(true)} onPause={() => setSpeaking(false)} onEnded={() => setSpeaking(false)}
+            onError={() => {
+              setSpeaking(false);
+              if (hosted && answer && audioSource && !audioSource.endsWith("?local=true")) {
+                useServerAudio(answer.reply_id, true);
+              }
+            }} aria-label="Spoken reply"/>
+        </section>
       </div>
 
-      {answer && <section className="panel answer" aria-live="polite" ref={answerArea}>
-        <div className="answer-head">
-          <div><div className="eyebrow"><BadgeCheck size={16}/> HOUSEHOLD CHECK</div><h3>{answer.title}</h3></div>
-          <button className="outline" disabled={busy} onClick={() => play(answer.speech, answer.language)}><Volume2 size={16}/> Replay</button>
-        </div>
-        {answer.lines.map(line => <p key={line}>{line}</p>)}
-        {answer.checked_at && <p className="hint">Last biller check · {new Date(answer.checked_at).toLocaleString("en-IN")}</p>}
-        {answer.code === "clarify" && <div className="clarify">
-          {["Old flat", "New flat"].map(flat => <button key={flat} className="outline" disabled={busy} onClick={() => {
-            setTranscript(flat); void submit(flat, true);
-          }}>{flat}</button>)}</div>}
-        <div className="records">{answer.records?.map(bill => <BillCard key={bill.kind} bill={bill}
-          mismatch={answer.records?.length === 2 && answer.records[0].account !== answer.records[1].account}/>)}
-          {answer.cards?.map(card => <InsuranceCard key={card.id} card={card}/>)}
-        </div>
-        {answer.instruction && <p className="instruction"><strong>Meera’s instruction</strong> {answer.instruction}</p>}
-        {answer.code === "expired" && !mother && <button className="solid" disabled={busy || home?.gap}
-          onClick={async () => {await change("gap", {}, "Handover gap saved. Switch to Meera to share the current card.");}}>
-          {home?.gap ? "Request recorded" : "Record missing current card"}</button>}
-      </section>}
+      {answer?.records?.length ? <section className="evidence" aria-label="Evidence comparison">
+        <div className="evidence-head"><h2>Bill and receipt</h2><span>Fictional records · demo biller</span></div>
+        <div className="receipts">{answer.records.map(bill => <ReceiptCard key={bill.kind} bill={bill}
+          differs={answer.records!.length > 1 && answer.records![0].account !== answer.records![1].account}/>)}</div>
+      </section> : null}
+      {answer?.next_action && <div className="next-step"><strong>What to do next</strong><p>{answer.next_action}</p></div>}
 
-      <footer><span>Ghar Ki File</span><span>Fictional records for practising a household handover</span></footer>
-    </main>
-    <dialog ref={openDialog} aria-labelledby="demo-heading">
+      {(mode === "setup" || answer?.records) && <section className="family-file" aria-label="Saved electricity instructions">
+        <div className="section-kicker"><FileText size={16}/> From the family file</div>
+        {visibleNotes.length ? visibleNotes.map(item => {
+          const note = home!.notes[item.id];
+          return <article className="saved panel" key={item.id}>
+            <div className="saved-icon"><FileText size={23}/></div>
+            <div><h3>{item.name} · {item.ending}</h3><p>{note.text}</p></div>
+            <span className="file-status">{note.shared ? <Check size={16}/> : <LockKeyhole size={16}/>}
+            {note.shared ? "Shared with Arjun" : "Visible to Meera"}</span>
+          </article>;
+        }) : <p className="saved panel">There are no electricity instructions shared with this profile.</p>}
+      </section>}
+        </>}
+      <footer>Ghar Ki File <span>Sample household · no payments are made</span></footer>
+      </main>
+    </div>
+
+    <dialog ref={dialog} aria-labelledby="demo-heading">
       <h2 id="demo-heading">Demo controls</h2>
-      <p><CircleHelp size={16}/> Change the simulated biller response for this household.</p>
+      <p>Change the simulated biller or reset this household.</p>
       <label htmlFor="scenario">Biller response</label>
-      <select id="scenario" disabled={busy || !home} value={home?.scenario ?? "mismatch"} onChange={event => change("scenario/" + event.target.value, {}, "Demo biller updated. Ask the question again.")}>
-        <option value="mismatch">Receipt belongs to the other flat</option>
-        <option value="paid">Old flat paid, matching receipt</option>
-        <option value="wrong_month">Old flat receipt from last month</option>
+      <select id="scenario" value={home?.scenario ?? "mismatch"} disabled={busy || !home}
+        onChange={event => updateHome("scenario/" + event.target.value, "Biller updated. Ask again to check the result.")}>
+        <option value="mismatch">Receipt for the other flat</option>
+        <option value="paid">Matching receipt and paid bill</option>
+        <option value="wrong_month">Receipt from another month</option>
         <option value="outage">Biller unavailable</option>
       </select>
       <div className="dialog-actions">
-        <button className="outline" disabled={busy} onClick={() => change("reset", {}, "Sample household reset.").then(() => openDialog.current?.close())}><RotateCcw size={16}/> Reset sample</button>
-        <button className="solid" onClick={() => openDialog.current?.close()}>Done</button>
+        <button className="secondary" disabled={busy} onClick={() => {
+          setMode("check");
+          void updateHome("reset", "Sample household reset.");
+          dialog.current?.close();
+        }}><RotateCcw size={16}/> Reset sample</button>
+        <button className="primary" onClick={() => dialog.current?.close()}>Done</button>
       </div>
     </dialog>
   </>;
