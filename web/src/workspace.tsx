@@ -19,6 +19,7 @@ export type Page = typeof pages[number]["id"] | "accounts";
 type Role = "mother" | "son";
 type Step = {label: string; state: string};
 type Navigate = (page: Page, example?: string, setup?: boolean) => void;
+const exampleQuestion = "पुराने फ्लैट का बिजली बिल भर गया क्या?";
 const folders = {
   Bills: {icon: Zap, title: "Bills & Utilities", detail: "Bijli, gas, broadband"},
   Documents: {icon: FileText, title: "Documents & ID", detail: "Lease, registry, warranties"},
@@ -48,14 +49,28 @@ export function PageHeading({section, title, detail, icon: Icon, action}: {
   </header>;
 }
 
-export function Home({memories, oldAccountEnding, navigate}: {memories: Memory[]; oldAccountEnding?: string; navigate: Navigate}) {
+export function Home({memories, oldAccountEnding, navigate, startVoice, voiceDisabled}: {
+  memories: Memory[]; oldAccountEnding?: string; navigate: Navigate; startVoice: () => void; voiceDisabled: boolean;
+}) {
   return <>
     <section className="cover">
       <div className="cover-copy">
         <ChronicleLine edition="Sunday Edition"/>
         <h1>Everything that keeps<br className="chronicle-break"/> an Indian home running.</h1>
         <p>Keep bills, essential family paperwork, and the routines that run your home together. Pass them on when someone else needs to take over.</p>
-        <div className="cover-actions"><button className="primary" onClick={() => navigate("ask")}><Mic size={19}/> Ask the file (AI)</button>
+        <div className="cover-actions">
+          <div className="cover-voice">
+            <button type="button" className="cover-mic" onClick={startVoice} disabled={voiceDisabled} aria-label="Ask the file by voice">
+              <span className="cover-mic-icon"><Mic size={23} aria-hidden="true"/></span>
+              <span className="cover-mic-label"><strong>Ask the file</strong><small>Tap to speak</small></span>
+              <span className="cover-mic-wave" aria-hidden="true">
+                {[5, 10, 7, 16, 23, 14, 19, 9, 12, 5].map((height, index) => <i key={index} style={{height}}/>)}
+              </span>
+            </button>
+            <button type="button" className="cover-example" onClick={() => navigate("ask", exampleQuestion)}>
+              <span><small>Try a question</small><span lang="hi">{exampleQuestion}</span></span><ArrowRight size={17} aria-hidden="true"/>
+            </button>
+          </div>
           <button className="secondary" onClick={() => navigate("memories")} aria-label="Open family memories">
             <BookOpen size={19}/><span className="wide-label">Open family memories</span><span className="narrow-label">Family memories</span>
           </button></div>

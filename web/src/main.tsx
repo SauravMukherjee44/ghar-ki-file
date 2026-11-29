@@ -9,6 +9,7 @@ import "@fontsource/dm-serif-text";
 import "@fontsource-variable/noto-sans-devanagari";
 import {record} from "./voice";
 import {api, archiveHref, INSURANCE_QUESTION, type Memory, type Preferences} from "./client";
+import {Footer} from "./footer";
 import {InsuranceEvidence, InsuranceHandover, type InsuranceCard} from "./insurance";
 import {Masthead} from "./masthead";
 import {Accounts, Home, Memories, PageHeading, pages, type Page, Progress, Settings, Workflows} from "./workspace";
@@ -89,8 +90,12 @@ function App() {
   const [notice, setNotice] = useState("");
   const [failure, setFailure] = useState("");
   const stop = useRef<(() => Promise<Blob>) | undefined>(undefined);
+  const captureAttempt = useRef(0);
   const cutoff = useRef<number | undefined>(undefined);
   const player = useRef<HTMLAudioElement>(null);
+  const micButton = useRef<HTMLButtonElement>(null);
+  const transcriptField = useRef<HTMLTextAreaElement>(null);
+  const focusAfterVoiceStart = useRef(false);
   const dialog = useRef<HTMLDialogElement>(null);
   const resultPanel = useRef<HTMLElement>(null);
 
@@ -107,6 +112,8 @@ function App() {
     const updateRoute = () => {
       const next = locationPage();
       if (next.page !== "ask") {
+        captureAttempt.current++;
+        focusAfterVoiceStart.current = false;
         window.speechSynthesis?.cancel();
         player.current?.pause();
         if (stop.current) {
@@ -114,8 +121,9 @@ function App() {
           stop.current = undefined;
           window.clearTimeout(cutoff.current);
           void finish();
-          setPhase("ready");
         }
+        setPhase(current => current === "opening" || current === "recording" ? "ready" : current);
+        setVolume(0);
       }
       setRoute(next);
       window.scrollTo({top: 0, behavior: "instant"});
@@ -123,6 +131,14 @@ function App() {
     window.addEventListener("hashchange", updateRoute);
     return () => window.removeEventListener("hashchange", updateRoute);
   }, []);
+
+  useEffect(() => {
+    if (route.page !== "ask" || !focusAfterVoiceStart.current) return;
+    const target = phase === "recording" ? micButton.current : phase === "ready" ? transcriptField.current : null;
+    if (!target) return;
+    target.focus({preventScroll: true});
+    focusAfterVoiceStart.current = false;
+  }, [route.page, phase]);
 
   async function refreshProfile() {
     const [nextMemories, nextPreferences] = await Promise.all([
@@ -210,7 +226,7 @@ function App() {
     }
   }
 
-  async function process(text: string) {
+  async function process(text: string, task = mode) {
     if (!text.trim()) {
       setFailure("Say or type something to continue.");
       setPhase("ready");
@@ -222,7 +238,7 @@ function App() {
     setFailure("");
     setNotice("");
     try {
-      const result = await api<Answer>(mode === "setup" ? "electricity/draft" : "household/check", {text});
+      const result = await api<Answer>(task === "setup" ? "electricity/draft" : "household/check", {text});
       setAnswer(result);
       if (result.code === "card" && home?.person === "son") {
         setHome({...home, insurance_rechecked: true});
@@ -245,7 +261,7 @@ function App() {
     }
   }
 
-  async function finishRecording() {
+  async function finishRecording(task = mode) {
     const finish = stop.current;
     if (!finish) return;
     stop.current = undefined;
@@ -257,35 +273,42 @@ function App() {
       const result = await api<{text: string; engine: string}>("transcribe", await finish());
       setVoiceTiming({seconds: (performance.now() - startedAt) / 1000, engine: result.engine});
       setTranscript(result.text);
-      await process(result.text);
+      await process(result.text, task);
     } catch (error) {
       setFailure((error as Error).message);
       setPhase("ready");
     }
   }
 
-  async function toggleMic() {
-    if (phase === "recording") {
-      await finishRecording();
-      return;
-    }
+  async function startRecording(task = mode) {
     if (phase !== "ready") return;
+    const attempt = ++captureAttempt.current;
     resetVoice();
     setPhase("opening");
     try {
-      const finish = await record(setVolume);
-      if (locationPage().page !== "ask") {
+      const finish = await record(level => {
+        if (attempt === captureAttempt.current) setVolume(level);
+      });
+      if (attempt !== captureAttempt.current || locationPage().page !== "ask") {
         await finish();
-        setPhase("ready");
         return;
       }
       stop.current = finish;
       setPhase("recording");
-      cutoff.current = window.setTimeout(finishRecording, 19800);
+      cutoff.current = window.setTimeout(() => { void finishRecording(task); }, 19800);
     } catch {
+      if (attempt !== captureAttempt.current) return;
       setFailure("The mic is unavailable. Allow microphone access in your browser and try again, or type below.");
       setPhase("ready");
     }
+  }
+
+  function startHomeVoice() {
+    if (!home || phase !== "ready") return;
+    setMode("check");
+    focusAfterVoiceStart.current = true;
+    window.location.hash = "ask";
+    void startRecording("check");
   }
 
   async function save() {
@@ -356,7 +379,8 @@ function App() {
       <main className="content" data-page={route.page}>
         {!home && failure && route.page !== "ask" && !(route.page === "workflows" && route.insurance) &&
           <p role="alert" className="notice error">{failure}</p>}
-        {route.page === "home" && <Home memories={memories} oldAccountEnding={home?.accounts.find(account => account.id === "old")?.ending} navigate={navigate}/>}
+        {route.page === "home" && <Home memories={memories} oldAccountEnding={home?.accounts.find(account => account.id === "old")?.ending}
+          navigate={navigate} startVoice={startHomeVoice} voiceDisabled={busy || !home}/>}
         {route.page === "accounts" && home && <Accounts accounts={home.accounts} notes={home.notes} navigate={navigate}/>}
         {route.page === "memories" && <Memories key={home?.person} items={memories} role={home?.person ?? "son"}
           category={route.category} recordId={route.recordId} save={async memory => {
@@ -400,7 +424,8 @@ function App() {
                   animationDelay: (index % 7) * -85 + "ms",
                 }}/>)}
               </div>
-              <button className="mic" disabled={busy && phase !== "recording"} onClick={toggleMic}
+              <button ref={micButton} className="mic" disabled={busy && phase !== "recording"}
+                onClick={() => { void (phase === "recording" ? finishRecording() : startRecording()); }}
                 aria-label={phase === "recording" ? "Stop recording" : "Start microphone"}>
                 {phase === "recording" ? <Square size={23} fill="currentColor"/> : <Mic size={27}/>}
               </button>
@@ -410,7 +435,7 @@ function App() {
 
             <form className="composer" onSubmit={event => {event.preventDefault(); void process(transcript);}}>
               <label htmlFor="transcript">{mode === "setup" ? "Instruction transcript" : "Question or transcript"}</label>
-              <textarea id="transcript" value={transcript} rows={2} maxLength={600} placeholder="Speak or type here…" disabled={busy}
+              <textarea ref={transcriptField} id="transcript" value={transcript} rows={2} maxLength={600} placeholder="Speak or type here…" disabled={busy}
                 onChange={event => setTranscript(event.target.value)}/>
               <div className="composer-actions">
                 <button type="button" className="quiet" disabled={busy} onClick={() => setTranscript(mode === "setup" ? INSTRUCTION : QUESTION)}>Show an example</button>
@@ -500,7 +525,7 @@ function App() {
         }) : <p className="saved panel">There are no electricity instructions shared with this profile.</p>}
       </section>}
         </>}
-      <footer>Ghar Ki File <span>Sample household · no payments are made</span></footer>
+      <Footer/>
       </main>
     </div>
 
