@@ -43,3 +43,5 @@ The household scene is original AI-generated editorial artwork. It depicts the f
 ## Local verification
 
 The first successful build took about 2 minutes 5 seconds on an Apple M2 (Docker Desktop 29.7.2), with base images already cached and the model downloaded during the run. The packaged arm64 image is about 263 MB. An uncached build also pulls the base images and compiler dependencies. Startup and transcription time depend on available CPU and RAM.
+
+On that machine, a clean local clone started with Compose and no project configuration. In a container with networking disabled, both recorded Hindi questions produced the expected results and playable spoken answers. Median transcription time was 11.2 seconds across three requests. The speech model made some spelling errors, so the interface lets the speaker review the transcript before the lookup. SQLite instruction persistence was verified after a restart.
