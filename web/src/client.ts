@@ -26,7 +26,14 @@ export async function api<T>(path: string, data?: object | Blob): Promise<T> {
   });
   if (!response.ok) {
     const error = await response.json().catch(() => ({}));
-    throw new Error(typeof error.detail === "string" ? error.detail : "This request failed. Please try again.");
+    const message = typeof error.detail === "string" ? error.detail : "This request failed. Please try again.";
+    const seconds = Number(response.headers.get("Retry-After"));
+    if (response.status === 429 && seconds > 0) {
+      const unit = seconds < 60 ? "second" : seconds < 3600 ? "minute" : "hour";
+      const wait = Math.ceil(seconds / (unit === "second" ? 1 : unit === "minute" ? 60 : 3600));
+      throw new Error(`${message} Try again in about ${wait} ${unit}${wait === 1 ? "" : "s"}.`);
+    }
+    throw new Error(message);
   }
   return response.json();
 }

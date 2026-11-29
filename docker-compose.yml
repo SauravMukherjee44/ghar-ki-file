@@ -5,6 +5,8 @@ services:
       - "8080:8080"
     environment:
       GHAR_DB: /data/ghar.sqlite
+      GHAR_WALKTHROUGHS_PER_HOUR: "${GHAR_WALKTHROUGHS_PER_HOUR:-500}"
+      GHAR_WALKTHROUGHS_PER_DAY: "${GHAR_WALKTHROUGHS_PER_DAY:-1000}"
     volumes:
       - ghar-data:/data
 volumes:

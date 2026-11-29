@@ -13,6 +13,8 @@ image="$region-docker.pkg.dev/$project/$repository/$service"
 identity="${service}@${project}.iam.gserviceaccount.com"
 builder="${service}-build@${project}.iam.gserviceaccount.com"
 root="$(cd "$(dirname "$0")/.." && pwd)"
+walkthroughs_per_hour="${GHAR_WALKTHROUGHS_PER_HOUR:-500}"
+walkthroughs_per_day="${GHAR_WALKTHROUGHS_PER_DAY:-1000}"
 
 if [[ "$(gcloud billing projects describe "$project" --format='value(billingEnabled)')" != "True" ]]; then
   echo "Enable Cloud Billing on $project first." >&2
@@ -70,5 +72,5 @@ digest="$(gcloud artifacts docker images describe "$image:$tag" --project "$proj
 gcloud run deploy "$service" --image "$image@$digest" --project "$project" --region "$region" \
   --allow-unauthenticated --service-account "$identity" --memory 2Gi --cpu 2 \
   --concurrency 4 --max 2 --min 0 --timeout 60 --port 8080 \
-  --set-env-vars "GHAR_STORAGE=firestore,FIRESTORE_DATABASE=$database,GHAR_TTS=google,GHAR_STT=google" --quiet
+  --set-env-vars "GHAR_STORAGE=firestore,FIRESTORE_DATABASE=$database,GHAR_TTS=google,GHAR_STT=google,GHAR_WALKTHROUGHS_PER_HOUR=$walkthroughs_per_hour,GHAR_WALKTHROUGHS_PER_DAY=$walkthroughs_per_day" --quiet
 gcloud run services describe "$service" --project "$project" --region "$region" --format='value(status.url)'

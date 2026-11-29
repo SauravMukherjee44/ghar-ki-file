@@ -10,7 +10,6 @@ import subprocess
 import sys
 import tempfile
 from typing import Literal
-import uuid
 import wave
 
 from fastapi import FastAPI, HTTPException, Request, Response
@@ -18,11 +17,12 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from . import domain, electricity, memories, speech
+from .limits import COOKIE, SESSION_PATTERN, TrafficLimits, WalkthroughLimits
 from .storage import create_store
 
 app = FastAPI(title="Ghar Ki File")
 store = create_store()
-COOKIE = "ghar_session"
+app.add_middleware(TrafficLimits, reserve=store.reserve, limits=WalkthroughLimits.from_environment())
 
 
 class Question(BaseModel):
@@ -68,14 +68,9 @@ class Speech(BaseModel):
 
 
 def transact(request, response, operation):
-    session = request.cookies.get(COOKIE, "")
-    if not re.fullmatch("[0-9a-f]{32}", session):
-        session = uuid.uuid4().hex
-        response.set_cookie(COOKIE, session, httponly=True, samesite="strict",
-                            secure=bool(os.getenv("K_SERVICE")), max_age=86400 * 10)
     response.headers["Cache-Control"] = "no-store"
     try:
-        return store.apply(session, operation)
+        return store.apply(request.state.ghar_session, operation)
     except PermissionError as error:
         raise HTTPException(403, str(error)) from error
 
@@ -296,7 +291,7 @@ async def transcribe(request: Request):
             raise HTTPException(413, "Recording exceeds 20 seconds.")
     session = request.cookies.get(COOKIE, "")
     language = "auto"
-    if re.fullmatch("[0-9a-f]{32}", session):
+    if SESSION_PATTERN.fullmatch(session):
         def language_for(state):
             preference = memories.preferences(state)["language"]
             return electricity.recognition_language(state) if preference == "auto" else preference

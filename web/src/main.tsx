@@ -354,6 +354,8 @@ function App() {
       </aside>
 
       <main className="content" data-page={route.page}>
+        {!home && failure && route.page !== "ask" && !(route.page === "workflows" && route.insurance) &&
+          <p role="alert" className="notice error">{failure}</p>}
         {route.page === "home" && <Home memories={memories} oldAccountEnding={home?.accounts.find(account => account.id === "old")?.ending} navigate={navigate}/>}
         {route.page === "accounts" && home && <Accounts accounts={home.accounts} notes={home.notes} navigate={navigate}/>}
         {route.page === "memories" && <Memories key={home?.person} items={memories} role={home?.person ?? "son"}

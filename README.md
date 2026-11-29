@@ -91,6 +91,14 @@ The browser captures short WAV recordings using an AudioWorklet. FastAPI transcr
 
 The household and its records are fictional. Profile switching is deliberate so visitors can try both sides of a handover. The biller is simulated and read-only. The insurance check does not verify coverage or hospital eligibility. Use sample information in the public demo.
 
+### Traffic limits
+
+The first household API request starts a 30-minute walkthrough for that browser session. Role switches, resets and follow-up questions stay in the same walkthrough. New walkthroughs share rolling limits of **500 per hour** and **1,000 per 24 hours**, enforced in Firestore across Cloud Run instances and in SQLite for local Docker.
+
+Each walkthrough allows 120 API requests, up to 45 per minute. Transcription and speech playback share a 24-request allowance within that total. Every HTTP route, including assets and health, also has a per-instance limit of 600 requests per minute. API routes have an additional per-instance limit of 240 per minute. The server returns HTTP 429 with a `Retry-After` header when a limit is reached.
+
+Set `GHAR_WALKTHROUGHS_PER_HOUR` and `GHAR_WALKTHROUGHS_PER_DAY` before starting Compose or running the deploy script to override the default admission limits.
+
 ## Run the regression tests
 
 For contributors with Python 3.12 and Node.js 22:
