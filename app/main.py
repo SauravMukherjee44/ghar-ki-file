@@ -1,6 +1,7 @@
 """HTTP application and keyless speech endpoints."""
 from array import array
 import io
+import mimetypes
 import os
 from pathlib import Path
 import re
@@ -194,4 +195,6 @@ def speak(item: Speech):
     return Response(audio, media_type="audio/wav", headers={"Cache-Control": "no-store"})
 
 
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("font/woff2", ".woff2")
 app.mount("/", StaticFiles(directory=os.getenv("GHAR_WEB", "./dist"), html=True), name="web")
