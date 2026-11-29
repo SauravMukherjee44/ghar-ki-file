@@ -1,0 +1,152 @@
+"""Sample household, voice intent resolution and evidence comparison."""
+from datetime import date, datetime, timezone
+import re
+
+PROVIDER = "Sahyog Electricity · demo biller"
+PERIOD = "2026-11"
+ACCOUNTS = {
+    "old": {"name": "Old flat", "hi": "पुराना फ्लैट", "number": "6300004271"},
+    "new": {"name": "New flat", "hi": "नया फ्लैट", "number": "6300008642"},
+}
+CARDS = {
+    "expired": {"id": "expired", "name": "Former employer card", "issuer": "Aangan Health · sample",
+                "holder": "Meera Sharma", "member": "DEMO-106", "expires": "2025-12-31"},
+    "current": {"id": "current", "name": "Current family card", "issuer": "Aangan Health · sample",
+                "holder": "Meera Sharma", "member": "DEMO-203", "expires": "2027-12-31"},
+}
+
+def new_household():
+    return {
+        "person": "son", "scenario": "mismatch", "insurance_shared": False,
+        "gap": False, "last_checks": {},
+        "notes": {
+            "old": {"text": "Before trusting a receipt, match the last four digits and the billing month.",
+                    "shared": True, "provider": PROVIDER, "number": ACCOUNTS["old"]["number"]},
+            "new": {"text": "Keep the new flat receipt with the electricity statement.",
+                    "shared": True, "provider": PROVIDER, "number": ACCOUNTS["new"]["number"]},
+        },
+    }
+
+def name(account):
+    return ACCOUNTS[account]["name"]
+
+def ending(number):
+    return "•• " + number[-4:]
+
+def accessible_note(state, account):
+    item = state["notes"].get(account)
+    if item and item["shared"]:
+        return item
+    if item and state["person"] == "mother":
+        return item
+    return None
+
+def card(state, key):
+    item = CARDS.get(key)
+    if key == "current" and state["person"] == "son" and not state["insurance_shared"]:
+        return None
+    if item:
+        return {**item, "expired": date.fromisoformat(item["expires"]) < date.today()}
+    return None
+
+def view(state):
+    return {
+        "person": state["person"], "scenario": state["scenario"], "gap": state["gap"],
+        "accounts": [{"id": key, "name": item["name"], "ending": ending(item["number"])}
+                     for key, item in ACCOUNTS.items()
+                     if state["person"] == "mother" or accessible_note(state, key)],
+        "notes": {key: {"text": item["text"], "shared": item["shared"]}
+                  for key in ACCOUNTS if (item := accessible_note(state, key))},
+        "cards": [item for key in CARDS if (item := card(state, key))],
+    }
+
+def note(state, account, transcript, shared):
+    if state["person"] != "mother":
+        raise PermissionError("Switch to Meera to change the instruction.")
+    state["notes"][account] = {
+        "text": transcript.strip(), "shared": shared,
+        "provider": PROVIDER, "number": ACCOUNTS[account]["number"],
+    }
+
+def result(code, title, lines, hi, language, **details):
+    return {
+        "code": code, "title": title, "lines": lines, "speech": hi if language == "hi" else " ".join(lines),
+        "language": language, **details,
+    }
+
+def is_hindi(text):
+    return bool(re.search(r"[\u0900-\u097f]|\b(?:purane|puraane|purana|puraana|naya|naye|bijli|bhara|gaya|maa|wala|waala|kya|kaunsa)\b", text.lower()))
+
+def ask(state, transcript, followup=False):
+    query = transcript.casefold()
+    language = "hi" if is_hindi(query) else "en"
+    old = bool(re.search(r"पुरान|पुराण|\b(?:old|previous|pur+a+n\w*)\b", query))
+    new = bool(re.search(r"न[यए]|\b(?:new|current flat|nay[ae])\b", query))
+    if re.search(r"insurance|hospital|इंश्योर|इन्श्योर|बीमा|अस्पताल|हॉस्पिटल|\bcard\b|कार्ड", query):
+        current = card(state, "current")
+        if current and not current["expired"]:
+            return result("card", "Current card available", [
+                "The current family card is shared and available in this file."],
+                "परिवार का मौजूदा बीमा कार्ड इस फ़ाइल में उपलब्ध है।", language, cards=[current])
+        previous = card(state, "expired")
+        return result("expired", "The shared card has expired", [
+            "The former employer card has expired. Ask Meera to share a current card."],
+            "पुरानी कंपनी के कार्ड की अवधि खत्म हो गई है। मीरा से मौजूदा कार्ड साझा करने को कहें।",
+            language, cards=[previous])
+    bill = re.search(r"electric|bill|बिजली|बिल|बील|bijli|रसीद|receipt|paid|भर|payment|भुगतान", query)
+    if bill or (followup and (old or new)):
+        if old == new:
+            return result("clarify", "Which flat?", [
+                "Do you mean the old flat or the new flat?"],
+                "आप पुराने फ्लैट की बात कर रहे हैं या नए फ्लैट की?", language)
+        return fetch(state, "old" if old else "new", language)
+    return result("retry", "Try a household question", [
+        "Ask about the electricity bill or which insurance card is shared."],
+        "बिजली बिल या साझा किए गए बीमा कार्ड के बारे में पूछें।", language)
+
+def fetch(state, account, language):
+    linked = accessible_note(state, account)
+    if not linked:
+        return result("unshared", "Account needed", ["Ask Meera to share this electricity account."],
+                      "मीरा से इस बिजली खाते को साझा करने के लिए कहें।", language)
+    previous = state["last_checks"].get(account)
+    if state["scenario"] == "outage":
+        return result("outage", "Payment unconfirmed", [
+            "The demo biller is unavailable. The current payment status could not be verified."],
+            "डेमो बिलर उपलब्ध नहीं है। अभी भुगतान की पुष्टि नहीं हो सकी।", language,
+            instruction=linked["text"], checked_at=previous)
+    checked_at = datetime.now(timezone.utc).isoformat()
+    state["last_checks"][account] = checked_at
+    receipt_account = "old" if state["scenario"] in {"paid", "wrong_month"} else "new"
+    receipt_number = ACCOUNTS[receipt_account]["number"]
+    receipt_period = "2026-10" if state["scenario"] == "wrong_month" else PERIOD
+    receipt_visible = accessible_note(state, receipt_account) is not None
+    bill_paid = account == "new" or state["scenario"] == "paid"
+    match = linked["provider"] == PROVIDER and linked["number"] == receipt_number and PERIOD == receipt_period
+    verified = bill_paid and match and receipt_visible
+
+    records = [{"source": PROVIDER, "kind": "Fetched bill", "account": ending(linked["number"]),
+                "property": name(account), "period": PERIOD, "amount": 1240,
+                "status": "Paid" if bill_paid else "Due"}]
+    if receipt_visible:
+        records.append({"source": "Shared family file", "kind": "Saved receipt",
+                        "account": ending(receipt_number), "property": name(receipt_account),
+                        "period": receipt_period, "amount": 1240, "status": "Receipt"})
+    if verified:
+        lines = [f"The demo biller shows {name(account).lower()} paid. The receipt matches the account and month."]
+        hi = "डेमो बिलर में भुगतान दर्ज है। रसीद का खाता और महीना, दोनों मेल खाते हैं।"
+    elif receipt_visible and receipt_number != linked["number"]:
+        basis = "records ₹1,240 due" if not bill_paid else "shows a payment"
+        lines = [f"The demo biller {basis} for the {name(account).lower()}.",
+                 f"The ₹1,240 receipt belongs to the {name(receipt_account).lower()}. Payment is unconfirmed."]
+        hi_status = "बारह सौ चालीस रुपये बकाया दिख रहे हैं" if not bill_paid else "भुगतान दर्ज दिख रहा है"
+        hi_receipt = "नए फ्लैट" if receipt_account == "new" else "पुराने फ्लैट"
+        hi = f"डेमो बिलर में {hi_status}। रसीद {hi_receipt} की है। अभी भुगतान की पुष्टि नहीं हो सकी।"
+    elif receipt_visible and receipt_period != PERIOD:
+        lines = ["The receipt is for a different billing month. Payment is unconfirmed."]
+        hi = "रसीद एक अलग महीने की है। अभी भुगतान की पुष्टि नहीं हो सकी।"
+    else:
+        lines = ["There is no matching shared receipt. Payment is unconfirmed."]
+        hi = "साझा फ़ाइल में मेल खाती रसीद नहीं मिली। अभी भुगतान की पुष्टि नहीं हो सकी।"
+    return result("paid" if verified else "unconfirmed", "Payment verified" if verified else "Payment unconfirmed",
+                  lines, hi, language, instruction=linked["text"], checked_at=checked_at, records=records)

@@ -1,0 +1,11 @@
+services:
+  app:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      GHAR_DB: /data/ghar.sqlite
+    volumes:
+      - ghar-data:/data
+volumes:
+  ghar-data:
