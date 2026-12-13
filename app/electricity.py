@@ -30,7 +30,7 @@ def account_last_four(account):
 
 
 def active_context(state):
-    context = state.get("electricity_context")
+    context = state.get("electricity_contexts", {}).get(state["person"], state.get("electricity_context"))
     if context and context["role"] == state["person"]:
         age = datetime.now(timezone.utc) - datetime.fromisoformat(context["at"])
         if age <= CONTEXT_TTL:
@@ -46,13 +46,24 @@ def recognition_language(state):
 
 
 def select_context(state, **fields):
-    state["electricity_context"] = {
+    state.setdefault("electricity_contexts", {})[state["person"]] = {
         "role": state["person"], "at": datetime.now(timezone.utc).isoformat(), **fields,
     }
 
 
-def clear_context(state):
+def clear_intent(state):
     state.pop("electricity_context", None)
+    state.get("electricity_contexts", {}).pop(state["person"], None)
+
+
+def clear_context(state):
+    clear_intent(state)
+    replies = state.get("electricity_replies", {})
+    for key in [key for key, reply in replies.items() if reply["role"] == state["person"]]:
+        del replies[key]
+
+
+def clear_replies(state):
     state.pop("electricity_replies", None)
 
 
@@ -146,12 +157,12 @@ def start_draft(state, transcript):
     return speakable(state, {**response, "draft": draft})
 
 
-def save_draft(state, draft_id, account, text, shared):
+def save_draft(state, draft_id, account, text, shared, access=None):
     context = active_context(state)
     if context.get("saved_draft_id") == draft_id:
         return domain.view(state)
     if context.get("kind") != "draft" or context["draft"]["id"] != draft_id:
         raise ValueError("This draft changed or expired. Prepare it again before saving.")
-    domain.note(state, account, text, shared)
+    domain.note(state, account, text, shared, access)
     select_context(state, kind="saved", saved_draft_id=draft_id, language=context["language"])
     return domain.view(state)

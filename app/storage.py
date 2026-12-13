@@ -1,16 +1,32 @@
 """Atomic changes to an isolated demo household, in SQLite or Firestore."""
+from copy import deepcopy
+from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
 import sqlite3
+from threading import Lock
+from time import time
 
 from .domain import new_household
 from .limits import active, reserve_walkthrough
 
 
+WISPR_SESSIONS = "ghar_ki_file_wispr_sessions"
+
+
+def wispr_expiry(data):
+    entries = list(data.get("connections", {}).values())
+    if pending := data.get("pending"):
+        entries.append(pending)
+    return max((entry["expires"] for entry in entries), default=0)
+
+
 class SQLiteStore:
     def __init__(self, path):
         self.path = Path(path)
+        self.wispr_lock = Lock()
+        self.wispr_sessions = {}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         with sqlite3.connect(self.path) as connection:
             connection.execute("CREATE TABLE IF NOT EXISTS households (id TEXT PRIMARY KEY, data TEXT NOT NULL)")
@@ -43,6 +59,24 @@ class SQLiteStore:
                 (session, usage["until"], json.dumps(usage)),
             )
 
+    def read(self, identity):
+        with sqlite3.connect(self.path) as connection:
+            row = connection.execute("SELECT data FROM households WHERE id = ?", (identity,)).fetchone()
+            return json.loads(row[0]) if row else None
+
+    def apply_wispr(self, session, operation):
+        with self.wispr_lock:
+            now = time()
+            for expired in [key for key, data in self.wispr_sessions.items() if wispr_expiry(data) <= now]:
+                del self.wispr_sessions[expired]
+            data = deepcopy(self.wispr_sessions.get(session, {}))
+            output = operation(data)
+            if wispr_expiry(data) > now:
+                self.wispr_sessions[session] = data
+            else:
+                self.wispr_sessions.pop(session, None)
+            return output
+
     def apply(self, session, operation):
         with sqlite3.connect(self.path, timeout=10) as connection:
             connection.execute("BEGIN IMMEDIATE")
@@ -65,6 +99,7 @@ class FirestoreStore:
         self.client = firestore.Client(database=os.getenv("FIRESTORE_DATABASE", "(default)"))
         self.collection = self.client.collection("ghar_ki_file_demos")
         self.usage = self.client.collection("ghar_ki_file_limits")
+        self.wispr_sessions = self.client.collection(WISPR_SESSIONS)
 
     def reserve(self, session, voice, limits, now):
         document = self.usage.document(session)
@@ -83,6 +118,27 @@ class FirestoreStore:
             transaction.set(document, usage)
 
         update(self.client.transaction(max_attempts=3))
+
+    def read(self, identity):
+        return self.collection.document(identity).get().to_dict()
+
+    def apply_wispr(self, session, operation):
+        document = self.wispr_sessions.document(session)
+
+        @self.firestore.transactional
+        def update(transaction):
+            snapshot = document.get(transaction=transaction)
+            data = (snapshot.to_dict() or {}).get("data", {})
+            before = deepcopy(data)
+            output = operation(data)
+            expires = wispr_expiry(data)
+            if not expires and snapshot.exists:
+                transaction.delete(document)
+            elif expires and data != before:
+                transaction.set(document, {"data": data, "expires_at": datetime.fromtimestamp(expires, timezone.utc)})
+            return output
+
+        return update(self.client.transaction())
 
     def apply(self, session, operation):
         document = self.collection.document(session)

@@ -18,10 +18,13 @@ RUN mkdir /models && curl -fLsS --retry 3 https://huggingface.co/ggerganov/whisp
 
 FROM python:3.12-slim-bookworm
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
-RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libgomp1 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends espeak-ng libgomp1 ffmpeg tesseract-ocr tesseract-ocr-hin && rm -rf /var/lib/apt/lists/*
 WORKDIR /srv
 COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
+ARG GHAR_WITH_LIVE_VOICE=0
+COPY requirements-live.txt .
+RUN if [ "$GHAR_WITH_LIVE_VOICE" = 1 ]; then pip install --no-cache-dir -r requirements-live.txt; fi
 COPY --from=speech /src/build/bin/whisper-cli /usr/local/bin/
 COPY --from=model /models /models
 COPY --from=ui /ui/dist /srv/dist

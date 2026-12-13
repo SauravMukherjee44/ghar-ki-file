@@ -71,7 +71,7 @@ class ElectricityWorkflowTests(TestCase):
         with patch("app.main.transcribe_audio", return_value={"text": "पुराना वाला।"}) as recognizer:
             result = self.client.post("/api/transcribe", content=b"audio")
         self.assertEqual(result.status_code, 200)
-        recognizer.assert_called_once_with(b"audio", "hi")
+        recognizer.assert_called_once_with(b"audio", "hi", "question")
 
     @patch.dict(os.environ, {"GHAR_TTS": "google"})
     @patch("app.speech.google_client")

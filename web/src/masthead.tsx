@@ -1,19 +1,12 @@
 import {useEffect, useRef, useState} from "react";
 import {ArrowRight, Bell, BookOpen, ChevronDown, House, Search, Settings2, Sprout, Users, X} from "lucide-react";
-import {archiveHref, type Memory} from "./client";
-
-export function ArchiveSeal({photo = false}: {photo?: boolean}) {
-  return <span className={photo ? "archive-seal photo-seal" : "archive-seal brand-seal"} aria-hidden="true">
-    <span>{photo ? "Family record" : "Digital bahi khata"}</span>
-    {photo ? <b lang="hi">घर की फ़ाइल</b> : <House size={29} strokeWidth={1.4}/>}
-    <span>{photo ? "Home archive" : "Ghar Ki File"}</span>
-  </span>;
-}
+import {archiveHref, type Member, type Memory, sampleProfile} from "./client";
 
 const searchLinks = [
   {title: "Insurance handover", detail: "Workflow", href: "#workflows/insurance"},
   {title: "Electricity accounts", detail: "Bahi Khata", href: "#accounts"},
   {title: "Family memories", detail: "Household archive", href: "#memories"},
+  {title: "Family workspace", detail: "Members, responsibilities and access", href: "#family"},
 ];
 
 function ArchiveSearch({memories, disabled}: {memories: Memory[]; disabled: boolean}) {
@@ -72,9 +65,12 @@ function ArchiveSearch({memories, disabled}: {memories: Memory[]; disabled: bool
   </>;
 }
 
-export function Masthead({memories, person, disabled, hasRequest, cardShared, handoverComplete, onRole, onDemo}: {
+export function Masthead({memories, person, familyName, members, joined, disabled, hasRequest, cardShared, handoverComplete, onRole, onDemo}: {
   memories: Memory[];
-  person: "mother" | "son";
+  person: string;
+  familyName: string;
+  members: Member[];
+  joined: boolean;
   disabled: boolean;
   hasRequest: boolean;
   cardShared: boolean;
@@ -83,38 +79,40 @@ export function Masthead({memories, person, disabled, hasRequest, cardShared, ha
   onDemo: () => void;
 }) {
   const updates = useRef<HTMLDetailsElement>(null);
+  const active = members.find(member => member.id === person);
   const insuranceUpdate = hasRequest ? "Current insurance card requested"
     : cardShared ? "Current insurance card shared" : "Check the hospital card";
 
   return <header className="topbar">
     <div className="shell topbar-inner">
-      <div className="masthead-brand">
-        <a href="#home" className="brand">
-          <span className="brand-mark"><Sprout className="brand-leaf leaf-left" size={18}/><House size={23} strokeWidth={1.7}/><Sprout className="brand-leaf leaf-right" size={18}/></span>
-          <div><strong>Ghar Ki File</strong><small lang="hi">घर की फ़ाइल</small></div>
-        </a>
-        <ArchiveSeal/>
-      </div>
+      <a href="#home" className="brand">
+        <span className="brand-mark"><Sprout className="brand-leaf leaf-left" size={18}/><House size={23} strokeWidth={1.7}/><Sprout className="brand-leaf leaf-right" size={18}/></span>
+        <div><strong>Ghar Ki File</strong><small lang="hi">घर की फ़ाइल</small></div>
+      </a>
       <ArchiveSearch memories={memories} disabled={disabled}/>
       <div className="top-actions">
-        <button className="quiet icon-button" aria-label="Demo controls" onClick={onDemo}><Settings2 size={20}/><span>Demo controls</span></button>
-        <span className="household-postmark"><span><Users size={17}/></span><span><strong>The Sharma Family</strong><small>New Delhi</small></span></span>
-        <details className="household-updates" ref={updates}>
-          <summary aria-label="Household updates"><Bell size={21}/>{!handoverComplete && <i aria-hidden="true"/>}</summary>
-          <div className="update-sheet">
-            <h2>Household updates</h2>
-            <a href="#workflows/insurance" onClick={() => {if (updates.current) updates.current.open = false;}}>
-              {handoverComplete ? "Insurance handover complete" : insuranceUpdate}<ArrowRight size={16}/>
-            </a>
-            <a href="#accounts" onClick={() => {if (updates.current) updates.current.open = false;}}>Review linked accounts<ArrowRight size={16}/></a>
-          </div>
-        </details>
-        <label className="profile">
-          <span className="avatar">{person === "mother" ? "M" : "A"}</span>
-          <select aria-label="Active family member" disabled={disabled} value={person} onChange={event => onRole(event.target.value)}>
-            <option value="son">Arjun</option><option value="mother">Meera</option>
-          </select><ChevronDown size={14}/>
-        </label>
+        {!joined && <button className="quiet icon-button" aria-label="Demo controls" onClick={onDemo}><Settings2 size={20}/><span>Demo controls</span></button>}
+        <a href="#family" className="household-postmark"><span><Users size={17}/></span><span><strong>{familyName}</strong><small>Family workspace</small></span></a>
+        <div className="account-controls">
+          <details className="household-updates" ref={updates}>
+            <summary aria-label="Household updates"><Bell size={21}/>{!handoverComplete && <i aria-hidden="true"/>}</summary>
+            <div className="update-sheet">
+              <h2>Household updates</h2>
+              <a href="#workflows/insurance" onClick={() => {if (updates.current) updates.current.open = false;}}>
+                {handoverComplete ? "Insurance handover complete" : insuranceUpdate}<ArrowRight size={16}/>
+              </a>
+              <a href="#accounts" onClick={() => {if (updates.current) updates.current.open = false;}}>Review linked accounts<ArrowRight size={16}/></a>
+            </div>
+          </details>
+          {joined ? <a className="profile" href={"#family/" + person}>
+            <span className="avatar" aria-hidden="true">{Array.from(active?.name ?? "F")[0]?.toLocaleUpperCase()}</span>{active?.name}
+          </a> : <label className="profile">
+            <span className="avatar" aria-hidden="true">{Array.from(active?.name ?? "A")[0]?.toLocaleUpperCase()}</span>
+            <select aria-label="Active family member" disabled={disabled} value={person} onChange={event => onRole(event.target.value)}>
+              {members.filter(member => sampleProfile(member.id)).map(member => <option key={member.id} value={member.id}>{member.name}</option>)}
+            </select><ChevronDown size={14}/>
+          </label>}
+        </div>
       </div>
     </div>
   </header>;

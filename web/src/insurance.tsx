@@ -1,8 +1,9 @@
 import {ArrowRight, Check, FileCheck2, HeartPulse, LockKeyhole, Users} from "lucide-react";
+import {MotionClip} from "./motion-art";
 import {PageHeading, Progress} from "./workspace";
 
 export type InsuranceCard = {
-  id: "expired" | "current";
+  id: string;
   name: string;
   issuer: string;
   holder: string;
@@ -84,6 +85,7 @@ export function InsuranceHandover({cards, meera, gap, shared, rechecked, busy, n
         <div className="section-kicker"><FileCheck2 size={17}/> Handover status</div>
         <Progress steps={steps} label="Insurance handover steps"/>
         <p className="insurance-access"><LockKeyhole size={16}/> {shared ? "Current card shared with Arjun" : "Current card visible to Meera"}</p>
+        <MotionClip clip="prosthetics-hero"/>
       </section>
     </div>
   </>;

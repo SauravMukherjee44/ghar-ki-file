@@ -124,3 +124,13 @@ class HouseholdMemoriesTests(TestCase):
         self.assertEqual(self.client.get("/api/preferences").json()["language"], "auto")
         self.client.post("/api/role/son")
         self.assertEqual(self.client.get("/api/preferences").json()["auto_play"], False)
+
+    def test_live_language_is_per_profile_and_survives_a_legacy_preferences_update(self):
+        saved = self.client.post("/api/preferences", json={"language": "auto", "auto_play": True, "live_language": "kn"})
+        self.assertEqual(saved.json()["live_language"], "kn")
+        legacy = self.client.post("/api/preferences", json={"language": "en", "auto_play": False})
+        self.assertEqual(legacy.json()["live_language"], "kn")
+        self.client.post("/api/role/mother")
+        self.assertEqual(self.client.get("/api/preferences").json()["live_language"], "auto")
+        unsupported = self.client.post("/api/preferences", json={"language": "auto", "auto_play": True, "live_language": "invalid"})
+        self.assertEqual(unsupported.status_code, 422)

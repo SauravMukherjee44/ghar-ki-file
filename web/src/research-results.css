@@ -1,0 +1,60 @@
+.research-page .research-section { margin-top: clamp(28px, 4vw, 58px); }
+.research-page .research-section > .section-heading { align-items: end; gap: 14px; margin-bottom: 16px; }
+.research-page .research-section > .section-heading h2 { text-wrap: balance; }
+.research-deck { margin: 6px 0 0; color: var(--muted); font-size: .94rem; }
+.research-results .section-heading .secondary { flex-shrink: 0; }
+.research-breakdown {
+  display: grid;
+  grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr);
+  gap: 14px;
+  margin-top: 16px;
+}
+.research-breakdown h3, .research-proof-card h3, .research-pilot h3 { margin: 0; font-size: 1.16rem; }
+.result-detail { min-width: 0; padding: clamp(15px, 2vw, 24px); }
+.result-subtext { margin: 6px 0 14px; font-size: .88rem; line-height: 1.4; color: var(--muted); }
+.result-subtext:last-child { margin: 10px 0 0; }
+.research-table-wrap { overflow-x: auto; margin-top: 10px; padding: 0 1px; }
+.research-table { width: 100%; border-spacing: 0; font-size: .84rem; }
+.research-table :is(th, td) { text-align: start; padding: 9px 8px; border-bottom: 1px solid var(--line); }
+.research-table thead { background: #f3f4f7; color: #3f4659; }
+.research-table tbody th { font-weight: 620; }
+.research-table tbody td { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.research-language-bars { display: grid; gap: 12px; }
+.research-language-row { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 5px 10px; font-size: .9rem; }
+.research-language-row > div { grid-column: 1 / -1; overflow: hidden; border-radius: 999px; background: #e9eaf0; height: 9px; }
+.research-language-row i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, #4b54a1, #7065a9); }
+.research-mitra-result, .research-pilot {
+  display: flex; align-items: center; gap: 14px; padding: clamp(14px, 2vw, 24px);
+}
+.research-mitra-result { grid-column: 1 / -1; background: #f1f1fa; border-color: #d8d9e9; }
+.research-mitra-icon, .research-proof-icon { display: grid; place-items: center; flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px; color: #434a83; background: #e2e5f5; }
+.research-mitra-result p, .research-pilot p { margin: 5px 0 0; color: #41485c; line-height: 1.42; }
+.research-mitra-score { margin-left: auto; flex-shrink: 0; text-align: right; }
+.research-mitra-score strong { display: block; font: 715 clamp(1.55rem, 4vw, 2.35rem)/1 var(--font-display); color: #2a315c; }
+.research-mitra-score small { display: block; margin-top: 5px; color: #434a66; }
+.research-method-card { margin: 14px 0 0; }
+.research-method-card p, .research-sample-list { font-size: .9rem; line-height: 1.48; color: #3c4260; }
+.research-method-card code { overflow-wrap: anywhere; }
+.research-sample-list { margin: 12px 0; padding-left: 21px; }
+.research-sample-list li + li { margin-top: 5px; }
+.research-proof-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.research-proof-card { display: grid; grid-template-rows: auto auto 1fr auto auto; align-items: start; justify-items: start; padding: clamp(14px, 2vw, 22px); gap: 9px; }
+.research-proof-card:nth-child(2) .research-proof-icon { color: #754470; background: #f2e7f1; }
+.research-proof-card:nth-child(3) .research-proof-icon { color: #805534; background: #f4ebe1; }
+.research-proof-card p { margin: 0; line-height: 1.46; color: #444; }
+.research-proof-card a, .research-pass { display: inline-flex; gap: 6px; align-items: center; font-size: .87rem; }
+.research-pass { color: #176442; font-size: .79rem; }
+.research-pilot { align-items: start; }
+@media (min-width: 950px) {
+  .research-results .metric-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .research-breakdown, .research-proof-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 550px) {
+  .research-page .research-section > .section-heading { align-items: start; flex-wrap: wrap; }
+  .research-results .section-heading .secondary { min-height: 35px; }
+  .research-mitra-result { flex-wrap: wrap; align-items: start; }
+  .research-mitra-result > div:nth-child(2) { flex: 1; min-width: 150px; }
+  .research-mitra-score { width: 100%; padding-left: 60px; text-align: left; }
+}

@@ -134,7 +134,8 @@ class TrafficLimits:
         new_session = not SESSION_PATTERN.fullmatch(cookie)
         session = uuid4().hex if new_session else cookie
         voice = (path.rstrip("/") in {"/api/transcribe", "/api/speak"}
-                 or path.startswith("/api/electricity/replies/"))
+                 or path.startswith("/api/electricity/replies/")
+                 or (scope["method"] == "POST" and path in {"/api/imports/upload", "/api/imports/whatsapp/inbox"}))
         try:
             await run_in_threadpool(self.reserve, session, voice, self.limits, time())
         except RateLimited as error:

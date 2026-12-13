@@ -1,8 +1,10 @@
 steps:
   - name: gcr.io/cloud-builders/docker
     env: ['DOCKER_BUILDKIT=1', 'BUILDKIT_PROGRESS=plain']
-    args: ['build', '-t', '$_GHAR_IMAGE', '.']
+    args: ['build', '--build-arg', 'GHAR_WITH_LIVE_VOICE=$_GHAR_WITH_LIVE_VOICE', '-t', '$_GHAR_IMAGE', '.']
 images: ['$_GHAR_IMAGE']
+substitutions:
+  _GHAR_WITH_LIVE_VOICE: '0'
 options:
   logging: CLOUD_LOGGING_ONLY
 timeout: 600s

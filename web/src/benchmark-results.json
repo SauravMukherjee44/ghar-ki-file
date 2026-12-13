@@ -1,0 +1,248 @@
+{
+  "measured_on": "2026-12-13",
+  "public_revision": "ghar-ki-file-connectors-20261213080125",
+  "public_findings": "Both public-demo misses were on the broad Hindi question about house papers. The lead record differed from the expected lease record.",
+  "runs": [
+    {
+      "id": "hosted",
+      "measured_on": "2026-12-13",
+      "repeats": 2,
+      "attempts": 48,
+      "correct": 46,
+      "missing_evidence": 0,
+      "missing_audio": 0,
+      "setup": {
+        "median": 0.451,
+        "p90": 0.705,
+        "n": 6
+      },
+      "languages": [
+        {
+          "language": "Hindi",
+          "attempts": 16,
+          "correct": 14,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        },
+        {
+          "language": "Hinglish",
+          "attempts": 16,
+          "correct": 16,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        },
+        {
+          "language": "English",
+          "attempts": 16,
+          "correct": 16,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        }
+      ],
+      "transcript": {
+        "median": 1.028,
+        "p90": 1.416,
+        "n": 48
+      },
+      "evidence": {
+        "median": 1.108,
+        "p90": 1.486,
+        "n": 48
+      },
+      "audio": {
+        "median": 1.53,
+        "p90": 1.897,
+        "n": 48
+      }
+    },
+    {
+      "id": "preview",
+      "measured_on": "2026-12-13",
+      "repeats": 2,
+      "attempts": 48,
+      "correct": 44,
+      "missing_evidence": 2,
+      "missing_audio": 2,
+      "setup": {
+        "median": 0.953,
+        "p90": 1.08,
+        "n": 6
+      },
+      "languages": [
+        {
+          "language": "Hindi",
+          "attempts": 16,
+          "correct": 14,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        },
+        {
+          "language": "Hinglish",
+          "attempts": 16,
+          "correct": 16,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        },
+        {
+          "language": "English",
+          "attempts": 16,
+          "correct": 14,
+          "missing_evidence": 2,
+          "missing_audio": 2
+        }
+      ],
+      "transcript": {
+        "median": 1.028,
+        "p90": 1.457,
+        "n": 47
+      },
+      "evidence": {
+        "median": 1.035,
+        "p90": 1.463,
+        "n": 46
+      },
+      "audio": {
+        "median": 1.528,
+        "p90": 1.917,
+        "n": 46
+      }
+    },
+    {
+      "id": "mitra",
+      "measured_on": "2026-12-13",
+      "repeats": 2,
+      "attempts": 14,
+      "correct": 12,
+      "missing_evidence": 0,
+      "missing_audio": 0,
+      "setup": {
+        "median": 1.191,
+        "p90": 1.576,
+        "n": 4
+      },
+      "languages": [
+        {
+          "language": "English",
+          "attempts": 10,
+          "correct": 8,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        },
+        {
+          "language": "Hindi",
+          "attempts": 4,
+          "correct": 4,
+          "missing_evidence": 0,
+          "missing_audio": 0
+        }
+      ],
+      "transcript": {
+        "median": 0.972,
+        "p90": 1.333,
+        "n": 14
+      },
+      "evidence": {
+        "median": 0.974,
+        "p90": 1.337,
+        "n": 14
+      },
+      "audio": {
+        "median": 1.438,
+        "p90": 1.81,
+        "n": 14
+      }
+    }
+  ],
+  "workflows": [
+    {
+      "id": "hosted",
+      "checks": [
+        {
+          "key": "wrong_account",
+          "title": "Wrong-account receipt",
+          "passed": true
+        },
+        {
+          "key": "wrong_period",
+          "title": "Wrong billing month",
+          "passed": true
+        },
+        {
+          "key": "paid",
+          "title": "Matching payment",
+          "passed": true
+        },
+        {
+          "key": "outage",
+          "title": "Provider outage",
+          "passed": true
+        },
+        {
+          "key": "insurance",
+          "title": "Insurance handover",
+          "passed": true
+        },
+        {
+          "key": "documents",
+          "title": "Document source lookup",
+          "passed": true
+        },
+        {
+          "key": "private_source",
+          "title": "Private WhatsApp import",
+          "passed": true
+        },
+        {
+          "key": "utility_link",
+          "title": "Verified account linking",
+          "passed": true
+        }
+      ]
+    },
+    {
+      "id": "preview",
+      "checks": [
+        {
+          "key": "wrong_account",
+          "title": "Wrong-account receipt",
+          "passed": true
+        },
+        {
+          "key": "wrong_period",
+          "title": "Wrong billing month",
+          "passed": true
+        },
+        {
+          "key": "paid",
+          "title": "Matching payment",
+          "passed": true
+        },
+        {
+          "key": "outage",
+          "title": "Provider outage",
+          "passed": true
+        },
+        {
+          "key": "insurance",
+          "title": "Insurance handover",
+          "passed": true
+        },
+        {
+          "key": "documents",
+          "title": "Document source lookup",
+          "passed": true
+        },
+        {
+          "key": "private_source",
+          "title": "Private WhatsApp import",
+          "passed": true
+        },
+        {
+          "key": "utility_link",
+          "title": "Verified account linking",
+          "passed": true
+        }
+      ]
+    }
+  ]
+}

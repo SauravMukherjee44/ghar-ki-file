@@ -1,0 +1,237 @@
+@media (min-width: 1440px) {
+  #root:has(.memory-lab) .layout, #root:has(.memory-lab) .topbar-inner {
+    --column-width: 192px;
+    --column-gap: 14px;
+  }
+}
+
+.memory-lab {
+  container: memory-lab / inline-size;
+  --lab-body: var(--font-ui);
+  --lab-mono: "JetBrains Mono", "Noto Sans Devanagari Variable", monospace;
+  --lab-muted: #ffffff94;
+  margin-block: 20px;
+  color: #f7f9f8;
+  border: 1px solid #222728;
+  border-radius: 13px;
+  background: radial-gradient(ellipse 72% 360px at 50% 0, #202526 0%, transparent 95%), #0f1112;
+  font-family: var(--lab-body);
+  padding-bottom: clamp(12px, 2.6vw, 23px);
+}
+
+.memory-lab-header {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: clamp(24px, 4vw, 45px) 15px 21px;
+  text-align: center;
+}
+.memory-lab-header h1 {
+  scroll-margin-top: calc(var(--masthead-height) + 14px);
+  font: 620 clamp(1.75rem, 4.3cqw, 2.8rem)/1.1 var(--font-display);
+  letter-spacing: -.035em;
+  text-wrap: balance;
+}
+.memory-lab-header h1 em { font-style: normal; }
+.memory-lab-header-actions, .memory-lab-button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.memory-lab-header-actions { flex-wrap: wrap; margin-top: 4px; }
+.memory-lab-button {
+  min-height: 40px;
+  padding: 7px 12px;
+  border: 1px solid #ffffff39;
+  border-radius: 5px;
+  background: #171a1b;
+  color: #f6f8f7;
+  font: 500 .68rem/1.25 var(--lab-mono);
+  text-transform: uppercase;
+  letter-spacing: .035em;
+  text-decoration: none;
+}
+.memory-lab-button[data-tone="light"] { color: #171a1b; background: #f5f6f5; border-color: #f5f6f5; }
+.memory-lab :focus-visible { outline-color: #e3c58e; }
+.memory-lab-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 clamp(11px, 2.05cqw, 24px) 12px;
+}
+.memory-lab-tools .search, .memory-lab-tools select {
+  min-height: 43px;
+  padding: 0 10px;
+  border: 1px solid #ffffff23;
+  border-radius: 6px;
+  color: #f3f5f4;
+  background: #191c1d;
+  color-scheme: dark;
+}
+.memory-lab-tools .search { display: flex; align-items: center; flex: 1 1 200px; gap: 9px; min-width: 0; }
+.memory-lab-tools .search input { width: 100%; min-width: 0; border: 0; padding: 8px 0; background: transparent; color: inherit; font: .86rem var(--lab-body); }
+.memory-lab-tools .search input::placeholder { color: #b1b5b3; }
+.memory-lab-tools select { width: auto; max-width: 100%; font: .83rem var(--lab-body); }
+.memory-lab-count { margin-left: auto; padding: 6px 4px; color: var(--lab-muted); font: 500 .7rem var(--lab-mono); }
+.memory-lab-empty { padding: 20px; text-align: center; color: var(--lab-muted); }
+
+.memory-records {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 12px;
+  margin-inline: clamp(11px, 2.05cqw, 24px);
+}
+.memory-record {
+  container: memory-card / inline-size;
+  display: grid;
+  grid-template: "diagram" auto "copy" 1fr / minmax(0, 1fr);
+  min-width: 0;
+  scroll-margin-top: calc(var(--masthead-height) + 16px);
+  overflow: hidden;
+  border: 1px solid #ffffff0f;
+  border-radius: 10px;
+  background: radial-gradient(ellipse at 10% 0%, #ffffff08, transparent 62%), linear-gradient(155deg, #1b1d1e, #141617);
+  transition: border-color .2s ease;
+}
+.memory-record[data-selected] { border-color: #d4b782; outline: 2px solid #d4b782; outline-offset: 2px; }
+.memory-diagram {
+  --diagram-line: #aabbb4;
+  grid-area: diagram;
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  min-height: 216px;
+  margin: 10px 10px 0;
+  overflow: hidden;
+  border: 1px solid #ffffff15;
+  border-radius: 7px;
+  background:
+    linear-gradient(#a4b4aa13 1px, transparent 1px) center / 21px 21px,
+    linear-gradient(90deg, #a4b4aa13 1px, transparent 1px) center / 21px 21px,
+    radial-gradient(ellipse at 50% 50%, #262e2d, #111414 75%);
+  color: var(--diagram-line);
+}
+.memory-diagram[data-diagram="ledger"] { --diagram-line: #d3b892; }
+.memory-diagram[data-diagram="file"] { --diagram-line: #b4c4ce; }
+.memory-diagram[data-diagram="stack"] { --diagram-line: #c9bac9; }
+.memory-diagram::before {
+  content: "";
+  position: absolute;
+  inset: -18%;
+  z-index: -1;
+  background: radial-gradient(ellipse 39% 42% at 47% 40%, #c5e4cf21, transparent 96%);
+}
+.memory-record[data-revealed] .memory-diagram::before { animation: archive-diagram-light 8s ease-in-out 2 alternate both; }
+.memory-diagram svg { width: min(92%, 380px); height: auto; max-height: 220px; stroke: currentColor; }
+.memory-diagram-faint { opacity: .37; }
+.memory-draw { stroke-width: 1.35; stroke-dasharray: 1; }
+.memory-record[data-revealed] .memory-draw { animation: archive-diagram-draw .85s .16s ease both; }
+.memory-node { fill: #181e1c; stroke-width: 1.25; }
+.memory-icon-holder { fill: #1c2322; stroke-opacity: .6; }
+
+.memory-record-copy {
+  --c: calc(100cqw / 510);
+  grid-area: copy;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: clamp(14px, calc(21 * var(--c)), 26px);
+}
+.memory-record-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 5px 11px;
+  color: #d1d7d3;
+  font: 500 .69rem/1.3 var(--lab-mono);
+  text-transform: uppercase;
+  letter-spacing: .06em;
+}
+.memory-record-access {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 6px;
+  border: 1px solid #ffffff45;
+  border-radius: 4px;
+  color: #e5e5ea;
+}
+.memory-record-access[data-shared="true"] { border-color: #8dae9e63; color: #c4d9ce; }
+.memory-record-copy h3 {
+  margin: 10px 0 6px;
+  color: #f8fcfa;
+  font: 600 clamp(1.25rem, calc(29 * var(--c)), 1.8rem)/1.16 var(--font-display);
+  letter-spacing: -.03em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.memory-record-copy p {
+  margin: 0 0 14px;
+  color: var(--lab-muted);
+  font: clamp(.9rem, calc(15 * var(--c)), 1rem)/1.55 var(--lab-body);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.memory-record-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px 12px;
+  margin-top: auto;
+  padding-top: 10px;
+  border-top: 1px solid #ffffff1c;
+}
+.memory-record-author { display: flex; align-items: center; min-width: 0; gap: 7px; font-size: .83rem; }
+.memory-record-author time { display: block; color: var(--lab-muted); font-size: .72rem; }
+.memory-record-initial {
+  display: grid;
+  flex: none;
+  width: 27px;
+  height: 27px;
+  place-items: center;
+  border: 1px solid #ffffff1c;
+  border-radius: 50%;
+  background: #29312f;
+  color: #e1e9e4;
+  font: 500 .7rem var(--lab-mono);
+}
+
+@container memory-lab (min-width: 1164px) {
+  .memory-records { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .memory-record:nth-child(4n + 1), .memory-record:nth-child(4n + 4) {
+    grid-column: 1 / -1;
+    grid-template: "diagram copy" minmax(244px, auto) / minmax(0, .96fr) minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .memory-record:nth-child(4n + 4) { grid-template-areas: "copy diagram"; }
+  .memory-record:nth-child(4n + 1) .memory-diagram, .memory-record:nth-child(4n + 4) .memory-diagram { margin-bottom: 10px; }
+  .memory-record:nth-child(4n + 1) .memory-record-copy, .memory-record:nth-child(4n + 4) .memory-record-copy { padding-inline: 26px; }
+}
+@media (hover: hover) and (pointer: fine) {
+  .memory-record:hover { border-color: #ffffff3d; }
+  .memory-lab-button:not(:disabled):hover { background: #2f2f2f; border-color: #ffffff5c; }
+  .memory-lab-button[data-tone="light"]:not(:disabled):hover { background: #e9e9e9; border-color: #e9e9e9; }
+}
+@media (max-width: 620px) {
+  .memory-diagram { min-height: 178px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .memory-lab-header h1, .memory-lab-header-actions { animation: archive-title-in .38s ease-out backwards; }
+  .memory-lab-header-actions { animation-delay: 90ms; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .memory-record[data-revealed] .memory-diagram::before, .memory-record[data-revealed] .memory-draw { animation: none; }
+}
+@keyframes archive-title-in {
+  from { opacity: .3; transform: translateY(9px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+@keyframes archive-diagram-light {
+  from { transform: translate(-10%, 0); }
+  to { transform: translate(11%, 8%); }
+}
+@keyframes archive-diagram-draw {
+  from { stroke-dashoffset: 1; }
+  to { stroke-dashoffset: 0; }
+}

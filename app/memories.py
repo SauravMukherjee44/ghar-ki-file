@@ -1,12 +1,12 @@
-"""Household memories and profile preferences for the two demo family members."""
+"""Household memories and profile preferences."""
 
 from datetime import datetime, timezone
 import re
+from unicodedata import category as unicode_category, normalize
 from uuid import uuid4
 
-from . import domain, electricity
+from . import domain, electricity, family, utilities
 
-NAMES = {"mother": "Meera", "son": "Arjun"}
 SEEDS = (
     ("flat-receipts", "Where we keep electricity receipts", "Bills", "mother", True,
      "The blue folder near the desk holds both electricity receipts. Match the account and billing month before filing.",
@@ -90,7 +90,7 @@ SEARCH_HINTS = {
     "flat-receipts": r"(?:electric\w*|बिजली|bijli).*(?:receipts?|रसीद|raseed)|(?:receipts?|रसीद|raseed).*(?:electric\w*|बिजली|bijli)",
     "society-dues": r"society maintenance|maintenance (?:dues|bills?)|मेंटेनेंस|रखरखाव",
     "internet-bill": r"internet|broadband|wi[ -]?fi|इंटरनेट|ब्रॉडबैंड|वाई.?फ़?फाई",
-    "cylinder-bills": r"cylinder|cooking gas|\blpg\b|गैस|सिलिंडर|सिलेंडर",
+    "cylinder-bills": r"cylinder|\b(?:lpg|gas)\b|गैस|सिलिंडर|सिलेंडर",
     "appliance-warranty": r"warranty|manuals?|washing machine|fridge|फ्रिज|फ़्रिज|वारंटी",
     "water-shutoff": r"valve|water (?:off|shutoff)|पानी (?:बंद|का वाल्व)|\bpaani band\b",
     "fuse-box": r"fuse box|breaker|electrical panel|बिजली का पैनल|फ्यूज़",
@@ -103,7 +103,15 @@ SEARCH_HINTS = {
     "family-contact": r"family contact|backup contact|परिवार का संपर्क|परिवार की संपर्क",
 }
 COMMON_WORDS = set("where what how when who which can should the a to do is we i our and for in of find show me tell please my mere mera meri mujhe ka ke ki ko hai kaha kahan kahaan kidhar kaun kaunsa kaunsi se chahiye कहाँ कहां क्या कैसे है में का के की को हम मुझे बताओ चाहिए कौन से मेरे मेरा".split())
+GENERIC_RECORD_WORDS = set(
+    "home household family file item details record records note notes document documents paper papers "
+    "receipt receipts bill bills warranty warranties manual manuals contact contacts phone number "
+    "instruction instructions form forms schedule routine key keys".split()
+)
 LOCATION = re.compile(r"\b(?:where|kah+a+n?|kidhar)\b|कहाँ|कहां|किधर")
+UTILITY_STATUS = re.compile(
+    r"\b(?:bill|due|paid|payment|outstanding|status|kitna|kitne|baaki|baki|bhara)\b|बिल|बकाया|भुगतान|कितन|बाकी|भर"
+)
 CARD = re.compile(r"\b(?:cards?|kaard)\b|कार्?[डद]")
 INSURANCE = re.compile(ALIASES["Health & insurance"])
 HOSPITAL_VISIT = re.compile(
@@ -118,44 +126,96 @@ def records(state):
     return entries
 
 
+def access(entry):
+    return entry.get("access", family.default_access(entry["shared"]))
+
+
 def visible(state):
-    entries = [entry for entry in records(state).values()
-               if entry["shared"] or entry["author"] == state["person"]]
+    names = family.members(state)
+    entries = [entry for entry in records(state).values() if family.can_view(state, entry["author"], access(entry))]
     entries.sort(key=lambda entry: entry["updated_at"] or "", reverse=True)
-    return [{**entry, "author_name": NAMES[entry["author"]]} for entry in entries]
+    result = []
+    for entry in entries:
+        owner = state["person"] == entry["author"]
+        public = {key: value for key, value in entry.items() if key not in {"sources", "share_proof"}}
+        if entry.get("sources"):
+            public["has_proof"] = True
+        if owner or entry.get("share_proof"):
+            public["sources"] = [{key: value for key, value in source.items() if key != "fingerprint"}
+                                 for source in entry.get("sources", [])]
+        if owner:
+            public["share_proof"] = entry.get("share_proof", False)
+        result.append({**public, "author_name": names[entry["author"]]["name"], "access": access(entry)})
+    return result
 
 
-def save(state, entry_id, title, body, category, shared):
+def save(state, entry_id, title, body, category, shared, sharing=None, sources=(), share_proof=None, remove_proof=False):
     items = records(state)
+    previous = None
     if entry_id:
         previous = items.get(entry_id)
-        if not previous or (not previous["shared"] and previous["author"] != state["person"]):
+        if not previous or not family.can_view(state, previous["author"], access(previous)):
             raise LookupError("Memory unavailable.")
         if previous["author"] != state["person"]:
             raise PermissionError("Switch to the author to edit this memory.")
     else:
         entry_id = uuid4().hex
+    if sharing is None:
+        sharing = access(previous) if previous and shared == previous["shared"] else family.default_access(shared)
+    attached = {} if remove_proof else {source["fingerprint"]: source for source in (previous or {}).get("sources", [])}
+    attached.update({source["fingerprint"]: source for source in sources})
+    if len(attached) > 3:
+        raise family.ValidationError("A memory can contain up to three reviewed sources.")
+    if attached and sum(bool(item.get("sources")) for item in items.values()) >= 60 and not (previous or {}).get("sources"):
+        raise family.ValidationError("This household has reached its sourced memory limit.")
     items[entry_id] = {
         "id": entry_id, "title": title, "body": body, "category": category,
-        "shared": shared, "author": state["person"], "hindi": "",
+        "shared": sharing["mode"] != "private", "access": sharing, "author": state["person"], "hindi": "",
         "updated_at": datetime.now(timezone.utc).isoformat(),
+        "sources": list(attached.values()),
+        "share_proof": bool(attached) and (share_proof if share_proof is not None else (previous or {}).get("share_proof", False)),
     }
     return visible(state)
 
 
 def preferences(state):
-    defaults = {"language": "auto", "auto_play": True}
+    defaults = {"language": "auto", "live_language": "auto", "auto_play": True}
     return {**defaults, **state.get("preferences", {}).get(state["person"], {})}
 
 
 def save_preferences(state, values):
-    state.setdefault("preferences", {})[state["person"]] = values
+    state.setdefault("preferences", {}).setdefault(state["person"], {}).update(values)
     return preferences(state)
 
 
 def words(text):
-    return {word for word in re.findall(r"[a-z0-9]+|[\u0900-\u097f]+", text.casefold())
-            if len(word) > 1 and word not in COMMON_WORDS}
+    text = normalize("NFKC", text).casefold()
+    # Keep vowel signs attached to their letters in Indic scripts.
+    tokens = "".join(char if char.isalnum() or unicode_category(char).startswith("M") else " " for char in text)
+    return {word for word in tokens.split() if len(word) > 1 and word not in COMMON_WORDS}
+
+
+def utility_status(state, key, language, query=""):
+    electricity.clear_intent(state)
+    service = utilities.CATALOG[key]["kind"]
+    candidates = [account for account in utilities.linked_accounts(state) if account["kind"] == service]
+    named = [account for account in candidates if account["name"].casefold() in query.casefold()
+             or account["ending"][-4:] in query]
+    choices = named or candidates
+    if len(choices) > 1:
+        answer = domain.result("utility_clarify", f"Which {service} account?",
+                               ["Say the provider name or the last four digits of the account."],
+                               "सेवा प्रदाता का नाम या खाते के आखिरी चार अंक बताएं।", language)
+        return electricity.speakable(state, answer)
+    if choices:
+        key = choices[0]["id"]
+    try:
+        answer = utilities.refresh(state, key, language)
+    except LookupError:
+        answer = domain.result("utility_unlinked", f"Link a {service} account first",
+                               ["Open Cards & Utilities to link the sample account."],
+                               "बिल देखने के लिए कार्ड और बिल वाले पेज पर नमूना खाता जोड़ें।", language)
+    return electricity.speakable(state, {**answer, "utility_account": key})
 
 
 def ask(state, text):
@@ -168,9 +228,18 @@ def ask(state, text):
         INSURANCE.search(query) or not re.search(r"credit|debit|aadhaar|aadhar|pan card|आधार|पैन|राशन", query)
     )
     if asks_for_card or (INSURANCE.search(query) and HOSPITAL_VISIT.search(query) and not wants_location):
-        state.pop("electricity_context", None)
+        electricity.clear_intent(state)
         return electricity.speakable(state, domain.insurance_answer(state, language))
-    asks_for_receipt = bool(re.search(r"receipts?|रसीद", query))
+    asks_for_receipt = bool(re.search(r"receipts?|रसीद|raseed", query))
+    utility_keys = [key for key, topic in (("broadband", "internet-bill"), ("lpg", "cylinder-bills"))
+                    if re.search(SEARCH_HINTS[topic], query)]
+    if utility_keys and UTILITY_STATUS.search(query) and not wants_location and not asks_for_receipt:
+        electricity.clear_intent(state)
+        if len(utility_keys) > 1:
+            answer = domain.result("utility_clarify", "Which utility?", ["Do you mean broadband or cooking gas?"],
+                                   "ब्रॉडबैंड का बिल या रसोई गैस का बिल?", language)
+            return electricity.speakable(state, answer)
+        return utility_status(state, utility_keys[0], language, text)
     service_request = any(re.search(SEARCH_HINTS[key], query) for key in (
         "society-dues", "internet-bill", "cylinder-bills", "repair-contacts", "fuse-box",
     ))
@@ -183,22 +252,37 @@ def ask(state, text):
     bill_followup = context.get("kind") in {"choose_flat", "checked"} and (flat_reply or receipt_reply)
     if bill_request or bill_followup:
         return electricity.check(state, text)
-    state.pop("electricity_context", None)
+    return find(state, text, language)
+
+
+def find(state, text, language="en", *, topic=None, strict=False):
+    """Find records accessible to the active profile without routing to a provider."""
+    electricity.clear_intent(state)
+    query = text.casefold()
     query_words = words(query)
+    specific_words = query_words - GENERIC_RECORD_WORDS
     candidates = []
     for entry in visible(state):
+        if topic:
+            if entry["id"] == topic:
+                candidates.append((1, entry))
+            continue
         title_hits = query_words & words(entry["title"])
         body_hits = query_words & words(f'{entry["body"]} {entry["hindi"]}')
-        alias = bool(re.search(ALIASES[entry["category"]], query))
-        hint = entry["id"] in SEARCH_HINTS and bool(re.search(SEARCH_HINTS[entry["id"]], query))
+        if strict and not title_hits and len(body_hits) < 2:
+            continue
+        if strict and specific_words and not specific_words.intersection(title_hits | body_hits):
+            continue
+        alias = not strict and bool(re.search(ALIASES[entry["category"]], query))
+        hint = not strict and entry["id"] in SEARCH_HINTS and bool(re.search(SEARCH_HINTS[entry["id"]], query))
         score = 3 * len(title_hits) + len(body_hits) + 2 * alias + 6 * hint
         if score:
             candidates.append((score, entry))
     if not candidates:
         return electricity.speakable(state, domain.result(
             "memory_missing", "No matching memory yet",
-            ["Try the name of a routine, document, or place in the home."],
-            "इस बारे में कोई मेमोरी नहीं मिली। किसी दस्तावेज़, काम या जगह का नाम बोलकर देखें।",
+            ["I couldn’t find a record for this in your file. Name the item more specifically, or ask a family member to add or share it in Family Memories."],
+            "इस बारे में आपके लिए कोई रिकॉर्ड नहीं मिला। उसका नाम बताकर फिर पूछें या परिवार के किसी सदस्य से उसे फ़ाइल में जोड़ने या साझा करने को कहें।",
             language, steps=[
                 {"label": "Identify the household topic", "state": "done"},
                 {"label": "Search memories shared with this profile", "state": "done"},

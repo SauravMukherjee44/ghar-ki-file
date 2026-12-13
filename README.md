@@ -1,135 +1,125 @@
 # Ghar Ki File · घर की फ़ाइल
 
-Ghar Ki File is a voice-first family playbook for the person taking over at home. One family member records how a bill, document, or routine is handled and chooses who can see it. Another asks in Hindi, Hinglish, or English and sees the records behind the answer.
+**Keep home running. Together.**
 
-Built for the Scaler × Wispr Flow **Build for Bharat** hackathon.
+Ghar Ki File is a voice-first workspace for Indian households. When the person who usually handles the bills, paperwork, or routines is away, another family member can ask what to do, see the source, and take over. The family can decide who sees each record and who handles the next step.
 
-**[Open the live app](https://ghar-ki-file-603623668823.asia-south1.run.app/)** · **[Watch the 1:47 product walkthrough](https://youtu.be/kfhOElApSmU)** · **[Run it locally](#run-locally)**
+Built for the **Scaler × Wispr Flow Build for Bharat** finale.
 
-![Ghar Ki File household overview with the family archive, voice assistant and common handovers](docs/screenshots/household-overview.webp)
+**[Open the live app](https://ghar-ki-file-603623668823.asia-south1.run.app/)** · **[Watch the unlisted walkthrough](https://youtu.be/kfhOElApSmU)** · **[Research & Results](https://ghar-ki-file-603623668823.asia-south1.run.app/#research)** · **[Run locally](#run-locally)**
 
-## What you can try
+[![Ghar Ki File Home with the household index and a link into the sample workspace](docs/screenshots/finale-home.jpg)](https://ghar-ki-file-603623668823.asia-south1.run.app/)
 
-| Part of the app | What it does |
+## Try it in three minutes
+
+The live demo opens with a fictional household and requires no sign-in. Use **Demo controls → Reset sample** if the walkthrough has already been changed in your browser.
+
+| Try this | What to look for |
 | --- | --- |
-| **Ask the File** | Record or type a question, review the transcript, follow the lookup, and replay the answer. |
-| **Bills & Utilities** | Link a bill instruction to a masked account. The app checks the biller, account, billing month and saved receipt before confirming payment. |
-| **Health & Insurance** | Spot an expired card, request the current one, and check it again after a family member shares it. |
-| **Family Memories** | Capture, search and edit household instructions for documents, healthcare, routines, home care and contacts. Filter by folder or contributor. |
-| **Workflows, Bahi Khata and Settings** | See how a handover works, browse the household’s linked electricity accounts, and change the active profile’s recognition language or reply playback. |
+| **Ask about a bill.** Open [Ask the File](https://ghar-ki-file-603623668823.asia-south1.run.app/#ask). Tap the mic once, ask “बिजली का बिल भर गया क्या?”, then say “पुराना वाला” when asked which flat. You can also type “Was the old flat’s electricity bill paid?” | Both amounts are ₹1,240, but the bill ends in **4271** and the receipt in **8642**. The app shows **Payment unconfirmed** and displays both records. |
+| **Hand over an insurance card.** As Arjun, open the [insurance handover](https://ghar-ki-file-603623668823.asia-south1.run.app/#workflows/insurance). Request the current card, switch to Meera to share it, then return to Arjun and recheck. | Arjun first sees an expired card. After Meera confirms sharing, he can retrieve the current card. |
+| **Navigate with Mitra.** Open **Ask Mitra** in the bottom-right corner and start a voice conversation. Say “Open Family Memories,” then “What do I need to do today?” or “Link a card.” | One microphone starts and ends the conversation. Mitra can open pages and review forms, read the current profile’s tasks, and prepare drafts. You confirm any save, share, or assignment in the app. |
+
+| Mitra and Ask the File | Family Memories |
+| --- | --- |
+| ![Mitra voice panel over the Ask the File workspace](docs/screenshots/finale-mitra.jpg) | ![The interactive bookshelf in Family Memories](docs/screenshots/finale-memories.jpg) |
+
+## What’s in the workspace
+
+| Area | What you can do |
+| --- | --- |
+| **Today** | Open the active profile’s utility status, handovers, and recent memories. |
+| **Ask the File** | Speak or type in Hindi, Hinglish, or English. Live language settings also include Bengali, Tamil, Telugu, and other supported languages. Follow up in the same session and read the evidence beside the answer. |
+| **Family Memories** | Browse the bookshelf and chapters, search records, or save a note from dictation, a message, a document, or a recording. Review the source excerpts and select who can see them. |
+| **Cards & Utilities** | Choose an account or card type, verify a sample provider reference, review the masked connection, and confirm. Refresh sample electricity, LPG, and broadband statements. An outage leaves the last successful check available. |
+| **Family Workspace & Handovers** | Find family members, use a one-time invitation in another browser, share a record with selected members or the household, assign a responsibility as Saurav, and acknowledge it as the recipient. Refresh to see changes from another browser. |
+| **Settings** | Set the active profile’s speech language and playback preference, manage connected apps, and reset the browser’s sample household. |
+
+### Bring a source into a memory
+
+Open **Family Memories → Add a memory → Add from a source**, choose the excerpts to keep, and review the draft and visibility before saving.
+
+- **Wispr Flow** can dictate directly into the Details field using your device shortcut. The hosted **Wispr Notetaker** connector uses Wispr sign-in and can load recent summaries from an eligible account for review.
+- **WhatsApp** accepts pasted messages, TXT or ZIP chat exports, and voice notes. The inbound **WhatsApp Business** inbox requires a configured Meta Business number and webhook and is disabled on the public demo.
+- **Documents and calls** support selectable-text PDFs, DOCX, text, PNG and JPEG images, and supported recordings. The limit is 8 MB per upload, up to 12 PDF pages or 90 seconds of audio. On configured cloud runs, Gemini can draft or translate with links to source excerpts. The app keeps extracted evidence for review and discards the original upload.
+
+## Research and benchmark
+
+| Check | Result |
+| --- | --- |
+| Public voice benchmark | **46/48** turns returned the expected outcome and source across Hindi, Hinglish, and English. |
+| Time to first returned audio | **1.53 s median**, **1.90 s p90**, measured from the end of scripted speech in an open session. |
+| Workflow checks | **8/8** passed and were verified again after the finale deployment. |
+| Mitra action tests | **12/14** in the release rehearsal and **6/7** in the public smoke test. The spoken assignment was the public miss. |
+
+These are scripted checks with fictional records on 13 December 2026. The two public benchmark misses came from an ambiguous Hindi question about house papers. The research page identifies the measured revision, separates connection setup from response time, cites the India context, and describes the planned household pilot. Household time savings are pending pilot measurement. [Read the results and methodology](https://ghar-ki-file-603623668823.asia-south1.run.app/#research)
+
+![Research & Results with selectable figures for evidence accuracy, response time, and workflow checks](docs/screenshots/finale-research.jpg)
 
 ## Run locally
 
-You need Docker with Compose and a browser with microphone support. Allow a few minutes for the first build and keep an internet connection for the image, package, compiler and model downloads.
+Install Docker with Compose, then run this from a terminal.
 
 ```sh
 git clone https://github.com/SauravMukherjee44/ghar-ki-file.git
 cd ghar-ki-file
-docker compose up
+docker compose up --build
 ```
 
-1. Open [http://localhost:8080](http://localhost:8080).
-2. Open **Ask the File**, tap the microphone, and allow browser access. Tap again to finish the recording. You can edit the transcript or type directly.
-3. Press **Ctrl+C** in the terminal to stop the app. Restart with `docker compose up`. Your household persists in the `ghar-data` SQLite volume and is associated with your browser’s demo session cookie.
+Open [http://localhost:8080](http://localhost:8080). In **Ask the File**, tap the microphone to start and again to finish a local recording. The transcript is editable and typing is always available there.
 
-Compose uses built-in defaults. No `.env`, Google login, API key, or host Python or Node installation is required. The first build bundles a checksum-verified **181 MiB** multilingual Whisper model, fonts, sample data and local speech playback. After the build, the app runs offline. To repeat a previously built run without building or pulling anything, use `docker compose up --no-build --pull never`.
+- **Credentials and storage.** Compose uses SQLite and bundled speech tools without cloud credentials. The sample household persists in the `ghar-data` volume and is tied to the browser’s session cookie.
+- **First build.** Internet is needed for the base images, packages, and the checksum-verified 181 MiB Whisper model. After building, run `docker compose up --no-build --pull never` to start the installed image. CPU transcription speed depends on the machine.
+- **Browser.** Use localhost or HTTPS for microphone access. If port `8080` is busy, change the host port in [docker-compose.yml](docker-compose.yml).
+- **Cloud features.** Mitra’s continuous voice, Gemini drafting, Wispr sign-in, and WhatsApp Business forwarding require their respective online services and configuration. Typed lookup, sample accounts, record sharing, and handovers run in the local build.
 
-### Local constraints
+## Architecture
 
-- **Build and storage.** An earlier build on an Apple M2 with 8 GB RAM took about **2 minutes 5 seconds** with cached base images and a fresh model download. A clean machine also downloads base images and build dependencies. The tested arm64 image is about **263 MB**. Docker’s build cache uses additional disk space.
-- **Speech speed and recognition.** CPU transcription varies with hardware. In a small test using the same three prerecorded Hindi and Hinglish questions three times per build, median transcription response was **11.52 s** in Docker on that Apple M2 and **1.47 s** on Cloud Run. The local build missed the same Hinglish question in all three repeats. Correct its transcript or type the question if that happens. These times cover transcription requests, excluding recording, lookup and playback.
-- **Microphone and playback.** Use `localhost` or HTTPS so the browser can enable microphone capture. Recordings are limited to 20 seconds. If autoplay is blocked, select **Replay**. Local playback uses an available offline device voice or the bundled eSpeak NG voice.
-- **Port and state.** Port `8080` must be free. If it is in use, change the host side of `8080:8080` in `docker-compose.yml` and open that port. Use **Demo controls → Reset sample** to reset the current browser’s household.
-
-## Test the handovers
-
-Use the same steps in the live app or locally. Reset the sample first if a previous walkthrough changed the scenario or shared the card.
-
-### Electricity bill
-
-1. Switch to **Meera** and open **Ask the File → Leave a bill instruction**. Record or type “पुराने फ्लैट का बिजली बिल देखते समय, रसीद में खाता और महीना मिला लेना।” Review the draft, link **Old flat**, and select **Share this instruction with Arjun** before saving.
-2. Switch to **Arjun** and ask “बिजली का बिल भर गया क्या?” The file asks which flat. Reply “पुराना वाला।” You can also type “Was the old flat’s electricity bill paid?”
-3. Check **Payment unconfirmed**. The demo biller shows ₹1,240 due on account **4271**. The ₹1,240 receipt belongs to the new flat, account **8642**. Change the biller scenario in **Demo controls** to try a matching receipt, a wrong billing month, or a biller outage.
-
-![The old-flat bill and new-flat receipt show the same amount and different account endings](docs/screenshots/bill-evidence.webp)
-
-### Insurance card
-
-1. As **Arjun**, open **Workflows → Hand over an insurance card** or ask the file “अस्पताल के लिए कौन सा बीमा कार्ड ले जाऊँ?” Check that only the expired card is available.
-2. Select **Request current card** and continue as **Meera**. Review the replacement and select **Share current card with Arjun**.
-3. Switch back to **Arjun** and ask again. The current card now appears. The app checks the saved expiry date and the selected profile’s access before returning the card.
-
-| Before sharing | After Meera shares the current card |
+| Layer | Implementation |
 | --- | --- |
-| ![Expired former employer insurance card in Arjun’s result](docs/screenshots/insurance-expired.webp) | ![In-date family insurance card available in Arjun’s result](docs/screenshots/insurance-current.webp) |
+| **Web** | React 19, TypeScript, Vite, Tailwind CSS, and Motion. FastAPI serves the built app and its APIs. |
+| **Voice** | Cloud Run uses Gemini Live over WebSocket for conversation. Docker uses whisper.cpp for transcription and browser speech or eSpeak NG for playback. Google Cloud Speech-to-Text and Text-to-Speech also support hosted recording and playback. |
+| **Records** | The server validates the active profile and record visibility, resolves the household intent and evidence, then sends the result back to the app. Voice can prepare a draft and open its review screen. |
+| **Data** | Firestore on Cloud Run in Mumbai and SQLite in Docker. HTTP rate limits and walkthrough quotas constrain demo traffic. |
 
-### Family archive
+The repository is organised into [backend and integrations](app/), [web app](web/), [tests](tests/), and [deployment and benchmark scripts](scripts/). The demo uses fictional sample providers and does not make payments, validate coverage, or connect to real banks. Use sample data when trying it.
 
-Ask “मेरे घर के पेपर कहाँ हैं?” or “Who is our family doctor?” In **Family Memories**, create a fictional note, mark it private and switch profiles to check that the other person cannot see it. Switch back and edit the note to share it.
+## Verify the build
 
-<details>
-<summary>More app screenshots</summary>
-
-| Ask the File | Family Memories |
-| --- | --- |
-| ![Voice recording, editable transcript and lookup activity](docs/screenshots/ask-the-file.webp) | ![Search, filters and shared memories](docs/screenshots/family-memories.webp) |
-| **Workflows** | **Settings** |
-| ![Household workflow guide and handover options](docs/screenshots/workflows.webp) | ![Profile-specific speech and replay preferences](docs/screenshots/settings.webp) |
-
-</details>
-
-## Technical overview
-
-| Layer | Docker | Hosted demo |
-| --- | --- | --- |
-| **App** | React, TypeScript and Vite. FastAPI serves the UI and APIs. | Same app on Google Cloud Run in Mumbai. |
-| **Speech recognition** | Bundled `whisper.cpp` with the multilingual Small model. | Google Cloud Speech-to-Text `latest_short`, with local Whisper fallback. |
-| **Spoken replies** | An offline browser voice when available, with eSpeak NG as fallback. | Google Cloud Text-to-Speech Chirp 3 HD Kore for Hindi and Indian English, with local playback fallback. |
-| **State** | SQLite in the Compose volume. | Firestore in Mumbai. |
-
-The browser captures short WAV recordings using an AudioWorklet. FastAPI transcribes each clip, then the workflow router checks what the active profile can see and resolves the request against the relevant records. The electricity workflow checks the account and month. The insurance workflow checks sharing and expiry. The transcript is editable, and the evidence stays visible after the spoken reply. The app discards raw recordings after transcription. In the hosted demo, Google receives the recognition audio and the generated reply text for synthesis.
-
-The household and its records are fictional. Profile switching is deliberate so visitors can try both sides of a handover. The biller is simulated and read-only. The insurance check does not verify coverage or hospital eligibility. Use sample information in the public demo.
-
-### Traffic limits
-
-The first household API request starts a 30-minute walkthrough for that browser session. Role switches, resets and follow-up questions stay in the same walkthrough. New walkthroughs share rolling limits of **500 per hour** and **1,000 per 24 hours**, enforced in Firestore across Cloud Run instances and in SQLite for local Docker.
-
-Each walkthrough allows 120 API requests, up to 45 per minute. Transcription and speech playback share a 24-request allowance within that total. Every HTTP route, including assets and health, also has a per-instance limit of 600 requests per minute. API routes have an additional per-instance limit of 240 per minute. The server returns HTTP 429 with a `Retry-After` header when a limit is reached.
-
-Set `GHAR_WALKTHROUGHS_PER_HOUR` and `GHAR_WALKTHROUGHS_PER_DAY` before starting Compose or running the deploy script to override the default admission limits.
-
-## Run the regression tests
-
-For contributors with Python 3.12 and Node.js 22:
+Use Python 3.12 and Node.js 22 for the developer checks.
 
 ```sh
 python3 -m venv .venv
 . .venv/bin/activate
-python -m pip install -r requirements.txt httpx
+python -m pip install -r requirements.txt -r requirements-live.txt httpx
 python -m unittest discover -s tests -v
-
 npm ci --prefix web
 npm run build --prefix web
 ```
 
-The tests cover session isolation, record visibility, receipt reconciliation, the biller outage path, memory updates and speech fallbacks. With the app running, `curl -fsS http://localhost:8080/health` should return `{"status":"ok"}`.
+With the app running, check health and run the eight workflow scenarios.
 
-Release verification on Apple Silicon included a fresh Compose checkout with no `.env`, SQLite persistence across a restart, and both handovers with prerecorded Hindi clips and local speech playback in a container with networking disabled. Both handovers were also checked against the hosted demo.
+```sh
+curl -fsS http://localhost:8080/health
+python scripts/benchmark-workflows.py http://localhost:8080 --out /tmp/ghar-workflows.json
+```
 
-## Deploy your own live demo
+The [voice runner](scripts/benchmark-voice.py) uses macOS `say`, `afconvert`, the Lekha and Rishi voices, and `websockets==12.0` for Live runs. It supports `--suite mitra` for navigation and draft tests. The dated figures displayed in the app are in [benchmark-results.json](web/src/benchmark-results.json).
 
-The existing public instance is available at **[Ghar Ki File on Cloud Run](https://ghar-ki-file-603623668823.asia-south1.run.app/)**.
+## Deploy your own instance
 
-To deploy a separate instance, install the Google Cloud CLI, sign in, and use a billing-enabled project where you can enable APIs, create service accounts, and grant IAM roles. From a clean checkout at the repository root, run:
+The event submission uses the [existing Cloud Run URL](https://ghar-ki-file-603623668823.asia-south1.run.app/). To deploy a separate copy, use the Google Cloud CLI and a billing-enabled project where you can enable APIs, create service accounts, and grant IAM roles.
 
 ```sh
 gcloud auth login
 scripts/deploy-cloud-run.sh YOUR_PROJECT_ID
 ```
 
-The deploy script builds the root Dockerfile through Cloud Build, pushes the image to Artifact Registry, and deploys the public HTTPS service to Cloud Run. It uses a dedicated build identity and runtime identity, configures a named Firestore database in `asia-south1`, and enables Google speech through the runtime identity. The script prints the service URL. Append `/health` to check your deployment and run both handovers above in a fresh browser session.
+The script builds the container with Cloud Build, stores it in Artifact Registry, and provisions Cloud Run and Firestore in `asia-south1`. Set `GHAR_LIVE_VOICE=1` when running the script to build with cloud voice dependencies. The Cloud Run runtime identity also needs Vertex AI inference access for Live voice and Gemini drafting. See [the environment template](.env.example) for import, Wispr and WhatsApp configuration. Use deployment secrets for credentials. Cloud resources and hosted speech usage can incur charges.
 
-Hosting, build, database and hosted speech usage are billed to your Google Cloud project. The keyless local build is available independently. See [`.env.example`](.env.example) for optional storage and speech settings.
+## Brand and demo assets
 
-The original AI-generated household artwork depicts the fictional Sharma family. The screenshots show the hosted prototype with sample data.
+- [Finale poster](docs/finale/ghar-ki-file-product-banner.png) · [iPad showcase](docs/finale/ghar-ki-file-ipad-landscape.png) · [QR code for the submitted URL](docs/finale/ghar-ki-file-qr.png)
+- [App icon](web/public/favicon.svg) · [Mitra artwork](web/public/mitra-pet.png) · [Live app screenshots](docs/screenshots/)
+
+The household artwork and demo data depict a fictional family. The Research and request-activity scenes use the supplied Dot and ECHOID motion assets. The Research phone uses the [Nokia Cellphone FC Small webfont](https://www.onlinewebfonts.com/fonts).

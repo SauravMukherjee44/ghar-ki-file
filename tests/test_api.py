@@ -34,6 +34,21 @@ class HandoverTests(unittest.TestCase):
         self.assertEqual(self.ask("Purana flat", True)["code"], "unconfirmed")
         self.assertEqual(self.ask("Old flat")["code"], "retry")
 
+    def test_companion_navigates_without_mutating_household_access(self):
+        for text, expected in [
+            ("Can you open Family Memories?", "memories"),
+            ("settings kholo", "settings"),
+            ("बीमा हैंडओवर खोलो", "insurance"),
+            ("Add a memory", "new_memory"),
+        ]:
+            with self.subTest(text=text):
+                answer = self.client.post("/api/household/check", json={"text": text}).json()
+                self.assertEqual((answer["code"], answer["destination"]), ("navigation", expected))
+                self.assertTrue(answer["reply_id"])
+        self.assertNotIn("destination", self.client.post("/api/household/check", json={"text": "Where are the house papers?"}).json())
+        self.assertNotIn("destination", self.client.post("/api/household/check", json={"text": "Open https://example.org"}).json())
+        self.assertEqual(self.client.get("/api/cards/current").status_code, 404)
+
     def test_biller_changes_and_last_check(self):
         before = self.ask("old flat bill")["checked_at"]
         self.client.post("/api/scenario/outage")

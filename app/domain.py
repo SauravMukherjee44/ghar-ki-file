@@ -2,6 +2,8 @@
 from datetime import date, datetime, timezone
 import re
 
+from . import family
+
 PROVIDER = "Sahyog Electricity · demo biller"
 PERIOD = "2026-11"
 ACCOUNTS = {
@@ -35,39 +37,71 @@ def ending(number):
 
 def accessible_note(state, account):
     item = state["notes"].get(account)
-    if item and item["shared"]:
-        return item
-    if item and state["person"] == "mother":
+    if item and utility_visible(state, account):
         return item
     return None
 
+def utility_access(state, key):
+    connection = state.get("utility_links", {}).get(key)
+    if isinstance(connection, dict):
+        return family.asset_access(state, "utility", key, family.default_access())
+    return family.asset_access(state, "utility", key,
+                               family.default_access(state["notes"].get(key, {}).get("shared", key not in ACCOUNTS)))
+
+def is_asset_manager(state, kind, key):
+    return state["person"] in (family.ADMIN, asset_owner(state, kind, key))
+
+def asset_owner(state, kind, key):
+    linked = state.get("linked_cards" if kind == "card" else "utility_links", {}).get(key)
+    return linked["owner"] if isinstance(linked, dict) else "mother"
+
+def utility_visible(state, key):
+    return state["person"] == family.ADMIN or family.can_view(state, asset_owner(state, "utility", key), utility_access(state, key))
+
+def card_records(state):
+    return {**CARDS, **state.get("linked_cards", {})}
+
+def card_access(state, key):
+    default = family.default_access(key == "expired")
+    if key == "current" and state["insurance_shared"]:
+        default = {"mode": "selected", "recipients": ["son"]}
+    return family.asset_access(state, "card", key, default)
+
+def shared_with_arjun(state):
+    return family.can_view({"person": "son"}, "mother", card_access(state, "current"))
+
 def card(state, key):
-    item = CARDS.get(key)
-    if key == "current" and state["person"] == "son" and not state["insurance_shared"]:
-        return None
-    if item:
-        return {**item, "expired": date.fromisoformat(item["expires"]) < date.today()}
+    item = card_records(state).get(key)
+    if item and (state["person"] == family.ADMIN or family.can_view(state, asset_owner(state, "card", key), card_access(state, key))):
+        return {**{field: value for field, value in item.items() if field != "owner"},
+                "expired": date.fromisoformat(item["expires"]) < date.today()}
     return None
+
+def visible_cards(state):
+    return [item for key in card_records(state) if (item := card(state, key))]
 
 def view(state):
     return {
         "person": state["person"], "scenario": state["scenario"], "gap": state["gap"],
-        "insurance_shared": state["insurance_shared"], "insurance_rechecked": state.get("insurance_rechecked", False),
+        "name": family.NAME, "members": family.roster(state), "joined": state.get("joined", False),
+        "insurance_shared": shared_with_arjun(state), "insurance_rechecked": state.get("insurance_rechecked", False),
         "accounts": [{"id": key, "name": item["name"], "ending": ending(item["number"])}
                      for key, item in ACCOUNTS.items()
-                     if state["person"] == "mother" or accessible_note(state, key)],
-        "notes": {key: {"text": item["text"], "shared": item["shared"]}
+                     if utility_visible(state, key)],
+        "notes": {key: {"text": item["text"], "shared": utility_access(state, key)["mode"] != "private",
+                        "access": utility_access(state, key)}
                   for key in ACCOUNTS if (item := accessible_note(state, key))},
-        "cards": [item for key in CARDS if (item := card(state, key))],
+        "cards": visible_cards(state),
     }
 
-def note(state, account, transcript, shared):
+def note(state, account, transcript, shared, access=None):
     if state["person"] != "mother":
         raise PermissionError("Switch to Meera to change the instruction.")
     state["notes"][account] = {
         "text": transcript.strip(), "shared": shared,
         "provider": PROVIDER, "number": ACCOUNTS[account]["number"],
     }
+    state.setdefault("asset_access", {})["utility:" + account] = access or family.default_access(shared)
 
 def result(code, title, lines, hi, language, **details):
     return {
@@ -94,6 +128,14 @@ def insurance_answer(state, language):
         ], "अस्पताल जाते समय फ़ाइल में दिख रहा आँगन हेल्थ का मौजूदा परिवार बीमा कार्ड ले जाएँ।",
             language, cards=[current], steps=steps)
 
+    linked = [item for item in visible_cards(state) if item["id"] not in CARDS and not item["expired"]]
+    if linked:
+        steps.append({"label": "Show in-date linked insurance", "state": "done"})
+        return result("card", "Linked insurance card available", [
+            "Check the linked card below and confirm the hospital accepts its coverage before you go.",
+        ], "नीचे जुड़ा हुआ बीमा कार्ड देखें और अस्पताल से कवरेज की पुष्टि करें।",
+            language, cards=linked, steps=steps)
+
     previous = card(state, "expired")
     steps.append({"label": "Find a valid replacement", "state": "blocked"})
     if current:
@@ -101,6 +143,10 @@ def insurance_answer(state, language):
             "There is no in-date card in this file. Confirm the replacement with the family or insurer.",
         ], "परिवार बीमा कार्ड की अवधि खत्म हो गई है। नए कार्ड के लिए परिवार या बीमा कंपनी से पूछें।",
             language, cards=[current], steps=steps)
+    if previous is None:
+        return result("unshared", "No insurance card shared", [
+            "Ask the household admin to give your profile access to an insurance card.",
+        ], "बीमा कार्ड के लिए परिवार के एडमिन से पूछें।", language, steps=steps)
     return result("expired", "The shared card has expired", [
         "The former employer card has expired. Ask Meera to share the current family card.",
     ], "पुरानी कंपनी के कार्ड की अवधि खत्म हो गई है। मीरा से मौजूदा परिवार बीमा कार्ड साझा करने को कहें।",
@@ -145,9 +191,12 @@ def fetch(state, account, language):
     match = linked["provider"] == PROVIDER and linked["number"] == receipt_number and PERIOD == receipt_period
     verified = bill_paid and match and receipt_visible
 
-    records = [{"source": PROVIDER, "kind": "Fetched bill", "account": ending(linked["number"]),
-                "property": name(account), "period": PERIOD, "amount": 1240,
-                "status": "Paid" if bill_paid else "Due"}]
+    statement = {"source": PROVIDER, "kind": "Fetched bill", "account": ending(linked["number"]),
+                 "property": name(account), "period": PERIOD, "amount": 1240,
+                 "status": "Paid" if bill_paid else "Due", "due": "2026-12-04"}
+    status = "paid" if verified else "unconfirmed"
+    state.setdefault("last_statements", {})[account] = {**statement, "code": status}
+    records = [statement]
     if receipt_visible:
         records.append({"source": "Shared family file", "kind": "Saved receipt",
                         "account": ending(receipt_number), "property": name(receipt_account),
@@ -168,5 +217,5 @@ def fetch(state, account, language):
     else:
         lines = ["There is no matching shared receipt. Payment is unconfirmed."]
         hi = "साझा फ़ाइल में मेल खाती रसीद नहीं मिली। अभी भुगतान की पुष्टि नहीं हो सकी।"
-    return result("paid" if verified else "unconfirmed", "Payment verified" if verified else "Payment unconfirmed",
+    return result(status, "Payment verified" if verified else "Payment unconfirmed",
                   lines, hi, language, instruction=linked["text"], checked_at=checked_at, records=records)

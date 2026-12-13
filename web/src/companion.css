@@ -1,0 +1,126 @@
+.mitra-dock {
+  --mitra-bottom: max(20px, env(safe-area-inset-bottom, 0px));
+  position: fixed;
+  right: max(var(--workspace-inset), env(safe-area-inset-right, 0px));
+  bottom: var(--mitra-bottom);
+  z-index: 21;
+  font-family: var(--font-ui);
+}
+.mitra-dock h2, .mitra-dock h3, .mitra-dock p { margin: 0; }
+.mitra-launch {
+  display: flex;
+  align-items: end;
+  background: none;
+  border: 0;
+  padding: 0;
+  color: #fff;
+  border-radius: 40px 16px 16px 40px;
+}
+.mitra-launch-copy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 7px -6px;
+  padding: 13px 14px 13px 13px;
+  background: #15151a;
+  border: 1px solid #30303b;
+  border-radius: 0 15px 15px 0;
+  box-shadow: 0 5px 20px #04041a32;
+  font-size: .86rem;
+  white-space: nowrap;
+}
+.mitra-launch-copy svg { color: #c8d8ff; }
+.mitra-portrait {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 75px;
+  height: 75px;
+  border: 1px solid #56576d;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 23%, #3d416f, #1d2036 43%, #0e0e13 82%);
+}
+.mitra-launch .mitra-portrait { z-index: 1; box-shadow: 0 6px 20px #02021640; }
+.mitra-pet { display: block; width: 100%; height: 100%; object-fit: contain; }
+.mitra-launch .mitra-pet { transform-origin: 50% 90%; animation: mitra-idle 5s ease-in-out infinite; }
+.mitra-launch:hover .mitra-pet { animation: mitra-trot .46s ease-in-out alternate infinite; }
+.mitra-panel {
+  width: min(390px, calc(100vw - 24px));
+  max-height: min(650px, calc(100dvh - var(--mitra-bottom) - 20px));
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #bcbec9;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 20px 60px #11162736, 0 2px 9px #0002;
+  animation: mitra-panel-in 240ms cubic-bezier(.24,.82,.32,1);
+}
+.mitra-header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  color: #fafaff;
+  background: radial-gradient(ellipse at 0 130%, #303258, transparent 65%), #141419;
+}
+.mitra-header .mitra-portrait { width: 57px; height: 57px; flex-shrink: 0; background: #26283c; }
+.mitra-header h2 { font-size: 1.32rem; line-height: 1.1; }
+.mitra-identity p { color: #cbd0e7; font-size: .83rem; margin-top: 3px; }
+.mitra-icon { display: grid; place-items: center; border: 0; border-radius: 50%; background: transparent; width: 36px; height: 36px; }
+.mitra-dismiss { margin-left: auto; color: #f8f8ff; }
+.mitra-dismiss:hover { background: #ffffff24; }
+.mitra-feed { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 15px; }
+.mitra-feed .mitra-context { display: flex; flex-wrap: wrap; align-items: center; column-gap: 7px; row-gap: 2px; margin-bottom: 13px; font-size: .8rem; color: #515970; }
+.mitra-context > span:first-child { width: 7px; height: 7px; border-radius: 50%; background: #6875a2; }
+.mitra-dock[data-activity="listening"] .mitra-context > span:first-child { background: #137544; }
+.mitra-dock[data-activity="listening"] .mitra-header .mitra-pet { animation: mitra-trot .5s ease-in-out infinite alternate; }
+.mitra-dock[data-activity="speaking"] .mitra-header .mitra-pet { animation: mitra-speak .44s ease-in-out infinite alternate; }
+.mitra-dock[data-activity="working"] .mitra-header .mitra-pet { animation: mitra-idle 1.4s ease-in-out infinite; }
+.mitra-welcome h3, .mitra-answer h3 { font-size: 1.02rem; line-height: 1.25; }
+.mitra-welcome p, .mitra-answer p { margin-top: 6px; font-size: .91rem; line-height: 1.43; color: #353849; overflow-wrap: anywhere; }
+.mitra-record, .mitra-go {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 7px;
+  min-height: 40px;
+  border: 1px solid #d9ddeb;
+  border-radius: 10px;
+  padding: 7px 10px;
+  background: #f5f6fa;
+  color: #1c2137;
+  text-align: left;
+  font-size: .87rem;
+  text-decoration: none;
+}
+.mitra-record:hover, .mitra-go:hover { background: #e9edff; }
+.mitra-answer { background: #f4f5f9; border: 1px solid #e2e4ed; border-radius: 15px; padding: 12px; }
+.mitra-answer-title { display: flex; align-items: start; justify-content: space-between; gap: 8px; }
+.mitra-replay { flex-shrink: 0; margin: -7px -5px -7px 0; color: #383f60; }
+.mitra-replay:hover:not(:disabled) { background: #e6e9f7; }
+.mitra-record, .mitra-go { margin-top: 7px; background: #fff; justify-content: start; }
+.mitra-go { font-weight: 650; }
+.mitra-feed .mitra-error { margin-bottom: 10px; color: #852b2b; font-size: .88rem; }
+.mitra-transcript { margin: 0 0 10px auto; width: fit-content; max-width: 92%; padding: 8px 12px; border-radius: 12px; color: #2a3456; background: #e9eefc; }
+.mitra-transcript strong { display: block; font-size: .75rem; }
+.mitra-transcript p { font-size: .91rem; margin-top: 2px; overflow-wrap: anywhere; }
+.mitra-controls { display: grid; place-items: center; padding: 12px 14px; border-top: 1px solid #e2e3ee; background: #fafafe; }
+.mitra-voice { color: #fff; background: #171a2d; border: 0; border-radius: 18px; min-height: 48px; padding: 0 20px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; font-weight: 640; }
+.mitra-voice[aria-pressed="true"] { color: #11192b; background: #cad6fa; }
+.mitra-dock button:focus-visible, .mitra-dock a:focus-visible { outline-color: #777bf8; }
+@keyframes mitra-idle { 0%, 80%, 100% { transform: translateY(0); } 88% { transform: translateY(-3px) rotate(-3deg); } 94% { transform: translateY(-1px) rotate(2deg); } }
+@keyframes mitra-trot { from { transform: translateY(0) rotate(-5deg); } to { transform: translateY(-5px) rotate(6deg); } }
+@keyframes mitra-speak { from { transform: scale(.97, 1.03); } to { transform: scale(1.04, .99); } }
+@keyframes mitra-panel-in { from { opacity: 0; transform: translateY(10px) scale(.98); } to { opacity: 1; transform: none; } }
+@media (max-width: 790px) {
+  .mitra-dock {
+    --mitra-bottom: calc(var(--mobile-navigation-height) + var(--dock-inset) + env(safe-area-inset-bottom, 0px) + 19px);
+    right: max(12px, env(safe-area-inset-right, 0px));
+  }
+  .mitra-launch .mitra-portrait { width: 59px; height: 59px; }
+  .mitra-launch-copy { padding: 10px 11px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .mitra-panel, .mitra-dock .mitra-pet { animation: none !important; }
+}
