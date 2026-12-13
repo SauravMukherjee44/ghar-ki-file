@@ -45,6 +45,12 @@ The walkthrough was recorded in the deployed sample household. It uses Saurav Mu
 | 1:24 | **Family Workspace** shows Saurav assigning a responsibility and Arjun completing it. |
 | 1:35 | **Mitra** opens Family Memories from a spoken request. The walkthrough closes with voice settings and the research screen. |
 
+## Indian-language voice support
+
+The hosted **Ask the File** and **Mitra** offer **13 live conversation choices** plus **Automatic**. You can select English, Hindi, Hinglish, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada, Malayalam, Punjabi, Odia, or Urdu. In [Settings](https://ghar-ki-file-603623668823.asia-south1.run.app/#settings), open **Voice & Language → Live conversation language**, save your choice, and start a new conversation.
+
+The [public demo’s scripted voice benchmark](#evaluation-and-benchmark) covered **English, Hindi, and Hinglish**. The wider language list applies to **hosted live conversation**. The separate recording fallback offers Hindi and English.
+
 ## Try it in three minutes
 
 The live demo opens with a fictional household and requires no sign-in. Use **Demo controls → Reset sample** if the walkthrough has already been changed in your browser.
@@ -64,7 +70,7 @@ The live demo opens with a fictional household and requires no sign-in. Use **De
 | Area | What you can do |
 | --- | --- |
 | **Today** | Open the active profile’s utility status, handovers, and recent memories. |
-| **Ask the File** | Speak or type in Hindi, Hinglish, or English. Live language settings also include Bengali, Tamil, Telugu, and other supported languages. Follow up in the same session and read the evidence beside the answer. |
+| **Ask the File** | Speak in a [supported live language](#indian-language-voice-support) or type a question. Follow up in the same session and read the evidence beside the answer. |
 | **Family Memories** | Browse the bookshelf and chapters, search records, or save a note from dictation, a message, a document, or a recording. Review the source excerpts and select who can see them. |
 | **Cards & Utilities** | Choose an account or card type, verify a sample provider reference, review the masked connection, and confirm. Refresh sample electricity, LPG, and broadband statements. An outage leaves the last successful check available. |
 | **Family Workspace & Handovers** | Find family members, use a one-time invitation in another browser, share a record with selected members or the household, assign a responsibility as Saurav, and acknowledge it as the recipient. Refresh to see changes from another browser. |
@@ -118,6 +124,13 @@ Open [http://localhost:8080](http://localhost:8080). In **Ask the File**, tap th
 | **Data** | Firestore on Cloud Run in Mumbai and SQLite in Docker. HTTP rate limits and walkthrough quotas constrain demo traffic. |
 
 The repository is organised into [backend and integrations](app/), [web app](web/), [tests](tests/), and [deployment and benchmark scripts](scripts/). The demo uses fictional sample providers and does not make payments, validate coverage, or connect to real banks. Use sample data when trying it.
+
+### How the hosted app scales
+
+- **Traffic.** Cloud Run in Mumbai adds FastAPI instances as traffic grows, within the deployment’s configured limits. Firestore stores household records, member access, and walkthrough counters, so requests on different instances use the same data. Firestore transactions keep updates and shared admission limits consistent across instances. [Cloud Run autoscaling](https://docs.cloud.google.com/run/docs/about-instance-autoscaling)
+- **Voice and languages.** Gemini Live handles streaming speech over WebSockets. Each language choice uses the same backend to check what the active family member can see and retrieve the source. Live conversations occupy a connection for their duration, while the household data stays in Firestore. [Cloud Run WebSockets](https://docs.cloud.google.com/run/docs/triggering/websockets)
+- **Public demo limits.** The current deployment is configured for a maximum of **2 instances** and **4 concurrent requests per instance**. The app allows **2 simultaneous live voice sessions per instance** and admits up to **500 new walkthroughs per rolling hour** and **1,000 per rolling day**. These are configuration limits. The [evaluation](#evaluation-and-benchmark) measures accuracy and response time.
+- **Scaling beyond the demo.** A larger deployment can raise the instance, concurrency, and walkthrough limits after load testing ordinary requests and live voice together. Voice capacity also depends on available Gemini Live capacity and the app’s per-instance voice cap. The service settings and walkthrough quotas are in the [deployment script](scripts/deploy-cloud-run.sh), and the voice cap is in [the live conversation handler](app/live.py).
 
 ## Verify the build
 
