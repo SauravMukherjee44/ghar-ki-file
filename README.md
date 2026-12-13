@@ -6,9 +6,44 @@ Ghar Ki File is a voice-first workspace for Indian households. When the person w
 
 Built for the **Scaler × Wispr Flow Build for Bharat** finale.
 
-**[Open the live app](https://ghar-ki-file-603623668823.asia-south1.run.app/)** · **[Watch the unlisted walkthrough](https://youtu.be/kfhOElApSmU)** · **[Research & Results](https://ghar-ki-file-603623668823.asia-south1.run.app/#research)** · **[Run locally](#run-locally)**
+**[Open the live app](https://ghar-ki-file-603623668823.asia-south1.run.app/)** · **[Watch the two-minute demo](https://ghar-ki-file-603623668823.asia-south1.run.app/demo/)** · **[Research & Results](https://ghar-ki-file-603623668823.asia-south1.run.app/#research)** · **[Run locally](#run-locally)**
 
-[![Ghar Ki File Home with the household index and a link into the sample workspace](docs/screenshots/finale-home.jpg)](https://ghar-ki-file-603623668823.asia-south1.run.app/)
+## Watch the demo or open the live app
+
+<table>
+  <thead>
+    <tr>
+      <th>Two-minute walkthrough</th>
+      <th>Scan to open the live app</th>
+    </tr>
+  </thead>
+  <tbody>
+    <tr>
+      <td align="center">
+        <a href="https://ghar-ki-file-603623668823.asia-south1.run.app/demo/">
+          <img src="https://ghar-ki-file-603623668823.asia-south1.run.app/demo/poster.jpg" alt="Play the Ghar Ki File product walkthrough" width="590">
+        </a>
+      </td>
+      <td align="center">
+        <a href="https://ghar-ki-file-603623668823.asia-south1.run.app/">
+          <img src="docs/finale/ghar-ki-file-qr.png" alt="QR code for the live Ghar Ki File app" width="160">
+        </a>
+      </td>
+    </tr>
+  </tbody>
+</table>
+
+The walkthrough was recorded in the deployed sample household. It uses Saurav Mukherjee’s ElevenLabs founder voice and includes English captions.
+
+| Video time | What the demo shows |
+| --- | --- |
+| 0:00 | When the person who normally handles bills or paperwork is away, the family can find the record and take the next step. |
+| 0:17 | **Ask the File** compares the bill and receipt, finds different account numbers, and keeps payment unconfirmed. |
+| 0:32 | **Family Memories** retrieves the spare-key note and turns a WhatsApp message into a shared memory with its source. The video also shows sample Wispr Notetaker, document, and call imports. |
+| 0:55 | **Cards & Utilities** verifies a sample provider reference, links a broadband account, and shows the refreshed statement and a sample bank card. |
+| 1:09 | **Insurance handover** follows Arjun’s request, Meera’s share, and Arjun’s recheck through to completion. |
+| 1:24 | **Family Workspace** shows Saurav assigning a responsibility and Arjun completing it. |
+| 1:35 | **Mitra** opens Family Memories from a spoken request. The walkthrough closes with voice settings and the research screen. |
 
 ## Try it in three minutes
 
@@ -43,7 +78,7 @@ Open **Family Memories → Add a memory → Add from a source**, choose the exce
 - **WhatsApp** accepts pasted messages, TXT or ZIP chat exports, and voice notes. The inbound **WhatsApp Business** inbox requires a configured Meta Business number and webhook and is disabled on the public demo.
 - **Documents and calls** support selectable-text PDFs, DOCX, text, PNG and JPEG images, and supported recordings. The limit is 8 MB per upload, up to 12 PDF pages or 90 seconds of audio. On configured cloud runs, Gemini can draft or translate with links to source excerpts. The app keeps extracted evidence for review and discards the original upload.
 
-## Research and benchmark
+## Evaluation and benchmark
 
 | Check | Result |
 | --- | --- |
@@ -52,7 +87,7 @@ Open **Family Memories → Add a memory → Add from a source**, choose the exce
 | Workflow checks | **8/8** passed and were verified again after the finale deployment. |
 | Mitra action tests | **12/14** in the release rehearsal and **6/7** in the public smoke test. The spoken assignment was the public miss. |
 
-These are scripted checks with fictional records on 13 December 2026. The two public benchmark misses came from an ambiguous Hindi question about house papers. The research page identifies the measured revision, separates connection setup from response time, cites the India context, and describes the planned household pilot. Household time savings are pending pilot measurement. [Read the results and methodology](https://ghar-ki-file-603623668823.asia-south1.run.app/#research)
+The public benchmark used scripted questions and fictional records on 13 December 2026. Hindi scored **14/16**, Hinglish **16/16**, and English **16/16**. Both misses came from an ambiguous Hindi question about house papers. The research page lists the measured revision, connection setup times, and the planned household pilot. Household time savings await pilot measurement. [Read the results and methodology](https://ghar-ki-file-603623668823.asia-south1.run.app/#research)
 
 ![Research & Results with selectable figures for evidence accuracy, response time, and workflow checks](docs/screenshots/finale-research.jpg)
 
